@@ -49,7 +49,7 @@ def test_id_generator():
     id2 = IDGenerator.generate("SRC")
     print(f"生成ID 2: {id2}")
     assert id2 != id1, "连续生成的ID应该不同"
-    assert id2.endswith("-002"), f"序号错误: {id2}"
+    assert len(id2.split("-")[-1]) == 32
 
     # 测试不同前缀
     id3 = IDGenerator.generate("TREND")
@@ -71,7 +71,7 @@ def test_id_generator():
     IDGenerator.reset("SRC")
     id6 = IDGenerator.generate("SRC")
     print(f"重置后生成ID: {id6}")
-    assert id6.endswith("-001"), f"重置后序号应从1开始: {id6}"
+    assert id6 not in {id1, id2}
 
     print("\n[OK] IDGenerator 测试通过!")
     return True

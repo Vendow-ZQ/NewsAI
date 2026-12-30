@@ -13,7 +13,7 @@ from typing import Any
 from core.agents.base import BaseAgent, current_timestamp_ms, parse_koc_data
 from core.prompts.shared.chinese_hooks import CHINESE_HOOKS_BLOCK
 from core.prompts.shared.koc_persona import render_koc_block
-from core.storage.id_generator import IDGenerator
+from core.agents.task import read_documents, update_required
 from core.utils.llm_output_parser import invoke_with_retry
 
 
@@ -87,38 +87,9 @@ class DistributorAgent(BaseAgent):
             koc_record = self.storage.get_by_id("KOC人设", "KOC-001")
             koc = parse_koc_data(koc_record.data) if koc_record else {}
 
-            # 优先使用 context 传入的 topic_id 和 asset_id
-            topic_id = context.get("topic_id", "")
-            asset_id = context.get("asset_id", "")
-
-            topic = None
-            asset = None
-
-            if topic_id:
-                topic_record = self.storage.get_by_id("选题库", topic_id)
-                topic = topic_record.data if topic_record else None
-
-            if asset_id:
-                asset_record = self.storage.get_by_id("内容资产库", asset_id)
-                asset = asset_record.data if asset_record else None
-
-            # 如果 context 没有，尝试读"分发中"状态的选题
-            if not topic:
-                topics = self.storage.query("选题库", limit=10)
-                dist_topics = [t.data for t in topics if t.data.get("选题状态") == "分发中"]
-                if dist_topics:
-                    topic = dist_topics[0]
-                    # 如果没有asset_id，从topic获取
-                    if not asset_id:
-                        asset_id = topic.get("关联资产ID", "")
-                        if asset_id:
-                            asset_record = self.storage.get_by_id("内容资产库", asset_id)
-                            asset = asset_record.data if asset_record else None
-
-            if not topic:
-                raise RuntimeError("没有分发中的选题")
-            if not asset:
-                raise RuntimeError(f"ASSET {asset_id} 不存在")
+            topic, asset = self._task(context, {"分发中"})
+            if asset.get("审改状态") != "已通过":
+                raise RuntimeError("禁止分发未明确通过的资产")
 
             # 读 3 件资产文档
             doc_contents = self._read_doc_contents(asset)
@@ -133,60 +104,14 @@ class DistributorAgent(BaseAgent):
             print(f"[小发] 读取上游数据失败: {e}")
             raise
 
-    def _read_doc_contents(self, asset: dict) -> dict:
-        """读取 3 件资产文档内容"""
-        contents = {}
-
-        # 尝试初始化文档存储
-        try:
-            from feishu_adapter.docs.feishu_doc_storage import FeishuDocStorage
-            doc_storage = FeishuDocStorage()
-        except Exception as e:
-            print(f"[小发] 文档存储初始化失败: {e}")
-            # 返回空内容，让LLM基于已有信息生成
-            return {
-                "long_form_doc": "",
-                "image_pool_doc": "",
-                "script_doc": "",
-            }
-
-        for field, key in [
-            ("文案文档链接", "long_form_doc"),
-            ("图片提示词文档链接", "image_pool_doc"),
-            ("视频脚本文档链接", "script_doc"),
-        ]:
-            url = asset.get(field, "")
-            if url:
-                try:
-                    url_str = url.get("link", "") if isinstance(url, dict) else url
-                    doc_id = url_str.split("/docx/")[-1].split("?")[0] if url_str else ""
-                    if doc_id:
-                        content = doc_storage.read_doc_content(doc_id)
-                        contents[key] = content[:2000] if content else ""
-                        if not content:
-                            print(f"[小发] 警告: {field} 内容为空")
-                        else:
-                            print(f"[小发] 读取 {field}: {len(contents[key])} 字")
-                except Exception as e:
-                    print(f"[小发] 读取 {field} 失败: {e}")
-                    contents[key] = ""
-            else:
-                contents[key] = ""
-
-        return contents
+    def _read_doc_contents(self, asset):
+        return read_documents(asset)
 
     def _invoke_tools(self, context: dict, upstream_data: dict) -> dict:
         """切换 ASSET 状态：未开始 → 生产中"""
         asset = upstream_data.get("asset", {})
         asset_id = asset.get("id", "")
-        if asset_id:
-            try:
-                self.storage.update("内容资产库", asset_id, {
-                    "分发状态": "生产中",
-                })
-                print(f"[小发] ASSET {asset_id} 分发状态: 生产中")
-            except Exception as e:
-                print(f"[小发] 更新 ASSET 状态失败: {e}")
+        update_required(self.storage, "内容资产库", asset_id, {"分发状态": "生产中"})
         return {"asset_id": asset_id}
 
     def _invoke_llm(self, context: dict, upstream_data: dict, tool_results: dict) -> dict:
@@ -423,7 +348,9 @@ B站竖屏（视频）：
 
     def _write_storage(self, context: dict, result: dict):
         """创建 5 个分发文档 + 更新 ASSET"""
-        platform_versions = result.get("platform_versions", {})
+        platform_versions = result.get("platform_versions")
+        if not isinstance(platform_versions, dict):
+            platform_versions = {}
         distribution_plan = result.get("distribution_plan", {})
         topic_title = result.get("topic_title", "")
         topic_id = result.get("topic_id", "")
@@ -439,9 +366,14 @@ B站竖屏（视频）：
             "B站竖屏": "B站分发文档链接",
         }
 
+        required = {"公众号": "正文", "小红书": "正文", "抖音": "口播文案",
+                    "视频号": "描述", "B站竖屏": "简介"}
+        failures = {}
         for platform_name, field_name in platforms_map.items():
             content = platform_versions.get(platform_name, {})
-            if not content or not isinstance(content, dict):
+            text = content.get(required[platform_name]) if isinstance(content, dict) else None
+            if not isinstance(text, str) or not text.strip():
+                failures[platform_name] = "缺少有效内容"
                 print(f"[小发] 警告: {platform_name} 内容为空或格式错误，跳过")
                 continue
             try:
@@ -455,37 +387,23 @@ B站竖屏（视频）：
                 )
                 doc_storage.set_permissions(doc_id, share_type="tenant_readable")
                 doc_url = doc_storage.get_share_url(doc_id)
+                if not doc_id or not doc_url:
+                    raise RuntimeError("文档 ID 或链接为空")
                 doc_urls[field_name] = doc_url
                 print(f"[小发] 创建 {platform_name} 分发文档")
             except Exception as e:
-                print(f"[小发] 创建 {platform_name} 文档失败: {e}")
-
-        # 更新 ASSET
-        if asset_id:
-            try:
-                update_data = {
-                    "分发状态": "已生成",
-                    "分发计划JSON": json.dumps(distribution_plan, ensure_ascii=False),
-                    "分发完成时间": current_timestamp_ms(),
-                    **doc_urls,
-                }
-                self.storage.update("内容资产库", asset_id, update_data)
-                print(f"[小发] ASSET {asset_id} 分发状态: 已生成")
-            except Exception as e:
-                print(f"[小发] 更新 ASSET 失败: {e}")
-
-        # 更新 TOPIC.选题状态: 分发中 → 已发布
-        if topic_id:
-            try:
-                self.storage.update("选题库", topic_id, {
-                    "选题状态": "已发布",
-                    "发布完成时间": current_timestamp_ms(),
-                })
-                print(f"[小发] TOPIC {topic_id} 状态: 已发布")
-            except Exception as e:
-                print(f"[小发] 更新 TOPIC 失败: {e}")
+                failures[platform_name] = str(e)
 
         result["doc_urls"] = doc_urls
+        update = {"分发计划JSON": json.dumps(distribution_plan, ensure_ascii=False), **doc_urls}
+        if failures:
+            update["分发状态"] = "部分失败" if doc_urls else "生成失败"
+            update_required(self.storage, "内容资产库", asset_id, update)
+            raise RuntimeError(f"分发文档未完成: {failures}")
+
+        update.update({"分发状态": "已生成", "分发完成时间": current_timestamp_ms()})
+        update_required(self.storage, "内容资产库", asset_id, update)
+        update_required(self.storage, "选题库", topic_id, {"选题状态": "待发布"})
 
     def _format_platform_doc(self, platform_name: str, content,
                              distribution_plan: dict) -> str:

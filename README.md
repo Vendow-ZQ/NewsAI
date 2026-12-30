@@ -1,419 +1,119 @@
-# NewsAI - AI 虚拟新闻编辑部
+# NewsAI · 一个人的 AI 新闻编辑部
 
-**飞书 AI 校园挑战赛参赛作品**
+给独立作者和小型内容团队的本地工作台。选一段时间，NewsAI 会把散落在社区、论文、公司公告里的消息整理成选题。你可以沿着一篇稿件，从标题追到原文，从一张配图追到视频里的那一秒。
 
-> 跑在飞书多维表格上的 AI 虚拟新闻编辑部 —— 9 个 AI Agent 7×24 自动采集全球 AI 信息源，转译为中文爆款内容。
+[快速开始](#快速开始) · [工作流](#工作流) · [审查与修改](#审查与修改) · [运行手册](docs/workbench.md)
 
-[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
-[![LangGraph](https://img.shields.io/badge/LangGraph-0.0.x-orange.svg)](https://langchain-ai.github.io/langgraph/)
-[![飞书](https://img.shields.io/badge/飞书-Bitable-green.svg)](https://open.feishu.cn/)
+![指挥中心展示九位 Agent、当前稿件、运行时长和 Token 用量](docs/screenshots/newsroom.png)
 
----
+## 写一篇 AI 双周报，要做多少次搬运？
 
-## 一句话介绍
+周五下午，编辑手里有一百多个链接。几家媒体转述了同一篇公告，研究机构又给出了不同的评价。最费时间的往往是弄清谁说了什么、哪张图能证明它，以及改了一个数字之后，哪些版本还留着旧说法。
 
-**9 个 AI Agent 组成虚拟新闻编辑部**，自动完成信息采集 → 选题策划 → 内容生产（图文视频并行）→ 审核修改（最多3轮循环）→ 多平台分发的全流程，所有产物存储在飞书多维表格，全程可追溯、可接管、可学习。小数（数据复盘）可独立运行，通常在分发次日执行。
+| 编辑要做的事 | 常见做法 | 在 NewsAI 里 |
+| --- | --- | --- |
+| 判断什么值得写 | 翻热榜，复制链接，手工去重 | 按日期和来源采集，分批初筛，最多留下三个带理由、反例和出处的选题 |
+| 把一条消息写透 | 在十几个标签页和文档间来回切换 | 正文上标直达来源，选题单保留原文节选和核查材料 |
+| 把文章做成短视频 | 另写口播，重新找图，在剪辑软件里对时间轴 | 小播读取定稿与配图，输出竖屏视频、分镜、配音和不同尺寸的封面 |
+| 改一道错题 | 逐份检查文章、图注、字幕和平台文案 | 按影响范围返修，旧的发布草稿失效，保留初审记录 |
+| 决定下次写什么 | 浏览量留在各个平台，经验留在聊天记录里 | 手动登记平台数据，把有用的复盘结论存入账号记忆 |
 
----
+## 工作流
 
-## 核心特性
-
-### 1. 9 人虚拟编辑部
-
-基于真实编辑部组织架构，4 部门 + 1 独立设计：
-
-```
-总裁办（KOC 本人）
-    │
-    ├── 信息组 · 小哨 TrendScout     (EMP-001) · 信息官
-    │
-    ├── 决策组 · 小编 TopicCurator   (EMP-002) · 选题总编
-    │
-    ├── 生产组（3人并行）
-    │   ├── 小文 ContentWriter      (EMP-003) · 文字编辑
-    │   ├── 小图 VisualDesigner     (EMP-004) · 视觉设计师
-    │   └── 小播 ScriptWriter       (EMP-005) · 短视频编剧
-    │
-    ├── 治理组（审改循环）
-    │   ├── 小审 Reviewer           (EMP-006) · 审核员
-    │   └── 小改 Editor             (EMP-007) · 修改专员
-    │
-    ├── 分发组 · 小发 Distributor    (EMP-008) · 分发策略师
-    │
-    └── 独立复盘组 · 小数 Analyst    (EMP-009) · 数据分析师
+```mermaid
+flowchart TD
+    A["选择日期、信源与可选主题"] --> B["小哨 · 采集和去重"]
+    B --> C["小编 · 选出最多三个报道方向"]
+    C --> D["小文 · 读原文、撰写、终校"]
+    D --> E{"编辑确认制作"}
+    E -->|调整选题| D
+    E -->|继续| F["小图 · 原图、截图与示意图"]
+    F --> G["小播 · 分镜、配音和竖屏视频"]
+    D --> H["小审 · 一次审查"]
+    F --> H
+    G --> H
+    H -->|有可执行意见| I["小改 · 分派一次返修"]
+    I --> J["更新受影响的产物并做本地检查"]
+    H -->|无自动返修项| K["人工核对事实、授权和成片"]
+    J --> K
+    K --> L["小发 · 生成平台草稿"]
+    L --> M["作者在外部发布并登记"]
+    M --> N["小数 · 复盘与长期记忆"]
 ```
 
-### 2. LangGraph 状态机编排（v3.1）
+流程图中的三条输入表示审查需要的材料。生产按文章、图片、视频依次执行。每一步完成后保存进度，可以暂停，也可以在失败后从当前阶段恢复。
 
-```
-小哨(采集) → 小编(策划) → 小文(长文源稿)
-                                     ↓
-                         [并行] 小图(配图) + 小播(脚本)
-                                     ↓
-                         production_sync（3状态全完成才放行）
-                                     ↓
-                         小审(审查) ←→ 小改(修改)  [最多3轮审改循环]
-                                     ↓
-                         小发(分发) → END
-```
+### 从日期开始
 
-**v3.1 关键改进**：
-- **串行+翻译模式**：小编 → 小文（先写长文源稿），小文完成后 fan-out 到小图+小播
-- **production_sync 阻断**：3个生产状态全为"已完成"才进入审改，防止审改提前启动
-- **审改循环**：小审-小改最多3轮，第3轮强制通过
-- **小数拆分**：数据分析（小数）从主流程拆分为独立脚本 `scripts/run_analyst.py`，分发次日运行
-- **状态驱动**：Bitable 表状态流转，全程可追溯
+<img src="docs/screenshots/tracking.png" alt="新建追踪任务，可选近十四天、专题和信源" width="440">
 
-### 3. Bitable-Centric 混合架构（v3.0）
+例如选近 14 天，主题留空，追踪 AI 产品和技术动态。也可以填入「世界模型」，只追踪这个方向。日期按北京时间计算，包含首尾两天。首选题自动起稿，另外两个选题可独立开稿，复用当期线索。
 
-状态与元数据存储在飞书多维表格，长文本产物存储在飞书云文档，Bitable 留存文档链接：
+一条线索的热度与证据强度要分开看。跨站出现能提高候选优先级，多家转载仍可能只有一个原始出处。网页取不到时会标明检索摘要。编辑应在发稿前核对具体数字、日期和原话。
 
-| 产物类型 | 存储位置 | 格式 |
-|---------|---------|------|
-| 帖子内容 | 内容资产库.文案文档链接 | 飞书文档 |
-| 图素材池 | 内容资产库.图片提示词文档链接 | 飞书文档 |
-| 视频脚本 | 内容资产库.视频脚本文档链接 | 飞书文档 |
-| 审改记录 | 内容资产库.审改文档链接 | 飞书文档（累积追加） |
-| 分发计划 | 内容资产库.分发计划JSON | JSON |
-| 协作日志 | Agent协作日志表 | 结构化记录 |
+### 一期能交付什么
 
-### 4. 工程级 Prompt 设计
+一次 Agent 双周报验证从 163 条线索中选出 3 个方向。首篇形成约 3,100 字符的稿件、10 幅配图和一条 76 秒的竖屏视频。12 个镜头中有 7 个复用了配图。以上是单次结果，篇幅和时长随素材与配音变化。
 
-基于 Anthropic Prompt Engineering Best Practices (2026) + The Prompt Report 最佳实践：
+![视频编辑页，截图为第 17 秒的流程图镜头](docs/screenshots/video.png)
 
-- **XML结构化分区**：role/context/rules/examples/self_check 标签
-- **Few-Shot示例**：每个Agent 3+示例（正例+反例+边界例）
-- **人设翻译**：抽象KOC人设→可执行标准（✅会做/❌不做）
-- **Thinking块**：强制CoT思考，提升推理准确率40%+
-- **输出契约**：严格JSON schema + 字数上限 + 格式锚点
-- **自检清单**：输出前LLM自我review，提升质量15-20%
+- **图文**　可编辑的中文正文、行内出处、图注、原图与网页截图、原创 SVG 示意图。
+- **短视频**　9:16 MP4、HTML/SVG 动画、口播和分镜，支持合成配音或自录。首帧封面可独立下载，另有 3:4 和 2.35:1 封面。
+- **平台草稿**　公众号、小红书、抖音、视频号、B 站各一份文案。四个视频平台默认共享竖屏成片。工作台不会登录平台或代发。
 
-**Prompt位置**：
-- Agent System Prompt：`core/agents/{agent}.py` 中的 `SYSTEM_PROMPT`
-- KOC人设模块：`core/prompts/shared/koc_persona.py`
-- 中文爆款基因库：`core/prompts/shared/chinese_hooks.py`
-- 完整Prompt参考：`docs/AGENT_PROMPTS_MASTER.md`（2556行工程文档）
+## 审查与修改
 
----
+新版在线追踪任务只做一次模型审查，最多自动返修一次。小审集中检查正文、来源、配图说明、口播、分镜和本机媒体检测结果。小改按问题分派工作。
+
+| 修改范围 | 后续工作 |
+| --- | --- |
+| 正文 | 更新正文，重新制作关联图片和视频 |
+| 图片 | 重做配图和视频，保留正文 |
+| 口播或镜头 | 只重做视频 |
+| 授权、证据缺失、自录音频 | 留给编辑处理 |
+
+返修后只做本机媒体校验。人工保存、换图、重配音不会再启动一轮模型审查，但重写稿件、生成配图和配音仍可能计费。稿件版本、模型审查次数和自动返修次数分开显示。抽帧、解码和音量检查无法保证事实正确或画面无误。
+
+在指挥中心展开「轨迹」，可查看工作台发送的提示词、工具结果和产物。耗时包含失败重试，不含人工等待。Token 取自文本模型接口，数字后的加号表示部分请求没有返回用量，不含搜索、配音或生图账单。
 
 ## 快速开始
 
-### 环境准备
+建议 Python 3.12。以下命令适用于 macOS 和 Linux，在仓库根目录运行。
 
 ```bash
-# 1. 克隆仓库
 git clone https://github.com/Vendow-ZQ/NewsAI.git
 cd NewsAI
-
-# 2. 安装依赖
-pip install -e .
-
-# 3. 配置环境变量
-cp .env.example .env
-# 编辑 .env，填入以下密钥：
-#   LARK_APP_ID, LARK_APP_SECRET     (飞书开放平台)
-#   LARK_BASE_APP_TOKEN              (飞书Base URL中的token)
-#   ARK_API_KEY                      (火山方舟)
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-v4.txt
+python -m playwright install chromium
+python launch.py
 ```
 
-### 一键初始化
+打开 [本机工作台](http://127.0.0.1:8740)。先试用本地模板，可以手动录入素材。真实的多源选题与写作需要在线模型。没有系统语音时可自录或配置云端配音。
+
+首次配置时复制 `client.env.example` 为 `client.env`，已有文件请直接编辑。保存后重启服务，新建任务。
+
+| 配置 | 用途 |
+| --- | --- |
+| `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` | 兼容 Chat Completions 的文本模型 |
+| `DEEPSEEK_SEARCH_API_KEY` | 公开索引、科技媒体与专题搜索，可能产生多次请求 |
+| `DEEPSEEK_TTS_API_KEY` | 可选云端配音，macOS 也可调用系统语音 |
+| `IMAGE_BASE_URL`、`IMAGE_API_KEY`、`IMAGE_MODEL` | 可选概念插画，原图抓取和 SVG 不依赖生图接口 |
+
+需要本地语音对齐时运行 `python scripts/install_sync42.py`。未匹配的片段使用估算时间。详细设置见[运行手册](docs/workbench.md)。
+
+## 数据与开发
+
+本地单用户运行，默认只监听 127.0.0.1。SQLite、稿件、执行轨迹和媒体保存在 `data/v4/`。请勿公开服务端口、提交 `client.env` 或上传运行目录。在线服务会收到相应的账号偏好、稿件或素材。公开可访问的配图仍需自行确认转载许可。
+
+- [编辑与写作手册](workbench/writer42.md) · [报道样本研究](docs/writing-samples.md)
+- [工作流与状态](workbench/server.py) · [审改策略](workbench/revision42.py) · [动画渲染](workbench/film42.py)
+- [旧版飞书使用手册](QUICKSTART.md) 适用于 3.x。4.x 使用 `launch.py`，无须飞书凭证。
+
+运行本地工作台回归测试，测试使用临时数据库与模拟服务。旧版飞书联调脚本请勿作为离线回归批量运行。
 
 ```bash
-python bootstrap.py
+python -m pip install pytest
+python -m pytest -q tests/test_workbench.py tests/test_studio.py tests/test_editorial.py tests/test_*4[123].py
 ```
-
-功能：
-- ✅ 检查环境变量
-- ✅ 连接飞书Bitable
-- ✅ 创建8张表（信源配置/热帖库/选题库/内容资产库/数据库/KOC人设/Agent花名册/Agent协作日志）
-- ✅ 插入种子数据（7信源+1KOC+9Agent花名册）
-- ✅ 打印Base链接
-
-### 运行
-
-```bash
-# 跑一轮完整流程
-python run.py --once
-
-# 指定选题运行
-python run.py --once --topic TOPIC-20260513-001
-
-# 单独调试某个Agent
-python run.py --agent trend      # 小哨
-python run.py --agent topic      # 小编
-python run.py --agent content    # 小文
-python run.py --agent visual     # 小图
-python run.py --agent script     # 小播
-python run.py --agent review     # 小审
-python run.py --agent edit       # 小改
-python run.py --agent distribute # 小发
-python run.py --agent analyze    # 小数
-
-# 小数复盘流程（独立运行，通常在分发次日执行）
-python scripts/run_analyst.py
-
-# 或分步运行：
-# python scripts/mock_data_demo.py  # Step 1: 生成/收集数据
-# python run.py --agent analyze     # Step 2: 启动小数分析
-```
-
----
-
-## 项目结构
-
-```
-NewsAI/
-├── 核心入口
-│   ├── bootstrap.py          # 一键初始化（建表+种子数据）
-│   ├── run.py                # 主入口：完整流程/单Agent调试
-│   └── pyproject.toml        # 依赖配置
-│
-├── 核心业务层 (core/)
-│   ├── agents/               # 9个Agent实现（v3.0）
-│   │   ├── base.py           # BaseAgent抽象基类（模板方法模式）
-│   │   ├── trend_scout.py    # 小哨 - 信息采集
-│   │   ├── topic_curator.py  # 小编 - 选题策划
-│   │   ├── content_writer.py # 小文 - 文字编辑
-│   │   ├── visual_designer.py# 小图 - 视觉设计
-│   │   ├── script_writer.py  # 小播 - 短视频编剧
-│   │   ├── reviewer.py       # 小审 - 审核员
-│   │   ├── editor.py         # 小改 - 修改专员
-│   │   ├── distributor.py    # 小发 - 分发策略
-│   │   └── analyst.py        # 小数 - 数据分析师
-│   ├── graph/                # LangGraph编排
-│   │   ├── builder.py        # 图构建工厂（流程定义）
-│   │   ├── state.py          # 共享State（支持并发合并）
-│   │   ├── nodes.py          # 9个节点包装器
-│   │   └── edges.py          # 审改循环条件边
-│   ├── prompts/shared/       # 共享Prompt模块
-│   │   ├── koc_persona.py    # KOC人设渲染
-│   │   └── chinese_hooks.py  # 中文爆款基因库
-│   ├── sources/              # 信息源采集（7个mock源）
-│   ├── storage/              # 存储接口
-│   └── utils/                # 工具类（FeishuBaseManager等）
-│
-├── 飞书适配层 (feishu_adapter/)
-│   ├── feishu_storage.py     # Storage接口实现
-│   └── base/
-│       ├── tables.py         # 8张表Schema+种子数据
-│       └── id_mapping.py     # 业务ID↔record_id映射
-│
-├── scripts/
-│   ├── archive/              # 旧版运行脚本归档
-│   ├── verification/         # 端到端验证脚本
-│   │   ├── e2e_verify_v2.py  # v3.1 完整流程验证
-│   │   └── e2e_verify.py     # v3.0 验证脚本
-│   ├── check_base_status.py  # Base状态诊断
-│   ├── show_prompts.py       # 查看所有Agent Prompt
-│   ├── mock_data_demo.py     # 数据库 mock 数据生成（小数前置脚本）
-│   └── run_analyst.py        # 小数复盘一键脚本（mock_data + analyze）
-│
-├── tests/                    # 测试文件
-├── reports/                  # 测试报告（e2e_report_*.json）
-├── logs/                     # 运行日志
-└── data/                     # 数据文件（.id_mapping.json）
-│
-└── 文档 (docs/)
-    ├── Final_Prompts.md           # 完整Prompt工程文档 ⭐
-    ├── Agent_roster_v2.md         # 9位虚拟员工档案 ⭐
-    ├── Documents_design_v2.md     # 内容产物设计 ⭐
-    ├── NewsAI_project_v2.md       # 项目概述 ⭐
-    ├── Tables_schema_v2.md        # 表结构设计 ⭐
-    ├── KOC_persona.md             # KOC人设
-    └── archive/                   # 历史文档归档
-        ├── AGENT_PROMPTS.md       # 早期简单Prompt
-        ├── SOP_v2.md              # 开发过程记录
-        └── ...
-
-其他根目录文件：
-├── QUICKSTART.md           # 快速开始指南
-├── worklog.md              # 完整工作日志
-├── .env.example            # 环境变量模板
-└── .gitignore              # Git忽略配置
-```
-
----
-
-## 核心流程详解
-
-### Step 1: 信息采集（小哨）
-
-- 从 7 个 mock 文件各抽 3 条 = **21条热帖**
-- LLM 统一打分（热度评分 0-1，内容质量高/中/低）
-- 打主题标签（新模型发布/新工具发布/行业八卦等9类）
-- 写入**热帖库**（状态="待选"）
-
-### Step 2: 选题策划（小编）
-
-- 读取全部 21 条热帖
-- **3关筛查**：领域白名单 → 禁区话题 → 爆点可挖掘性
-- **5维度爆点拆解**：情绪钩子/知识增量/身份代入/反差/时效
-- 输出 **3条候选选题**（按优先级排序）
-- 自动选中优先级最高的，创建 **ASSET 内容资产**
-- 写入**选题库**（状态="已选中"）
-
-### Step 3: 内容生产（并行）
-
-**小文**（文字编辑）：
-- 读选题 + 关联热帖原文
-- 写 **1 篇长文源稿**（1000-3000字，不分平台）
-- 至少 5 个 `[配图N: 描述]` 占位
-- 创建飞书文档，更新 ASSET.文案状态="已完成"
-
-**小图**（视觉设计师）：
-- 读选题 + 小文长文全文
-- 产出 **5-8 张图素材池**（文字卡片/信息图/AI画面）
-- 每张图标注适用平台（小红书/公众号/抖音等）
-- 创建飞书文档，更新 ASSET.配图状态="已完成"
-
-**小播**（短视频编剧）：
-- 读选题 + 小文长文全文
-- 写 **1 个主视频脚本**（1-3分钟）
-- 包含：钩子开场/核心内容/CTA/镜头清单/BGM建议
-- 创建飞书文档，更新 ASSET.视频状态="已完成"
-
-### Step 4: 审改循环（小审 ↔ 小改）
-
-**小审**（审核员）：
-- 审查 3 件资产（长文 + 图素材池 + 视频脚本）
-- **4维度审查**：事实核查/风险词扫描/人设一致性/平台合规
-- 判定：pass → 进入分发 / needs_revision → 进入小改
-
-**小改**（修改专员）：
-- 读审改文档（含小审的issues清单）
-- 逐条精确修改，输出 **changelog（diff格式）**
-- 更新审改文档，等待再审
-
-**循环机制**：
-- 最多 3 轮
-- 第 3 轮强制通过，保留遗留问题清单
-- 连续 dispute 3 次 → 标记为"卡死"，需人工介入
-
-### Step 5: 分发策略（小发）
-
-- 读取通过审改的 3 件资产终稿
-- **步骤1**：拆分为 **5 平台版本**（公众号/小红书/抖音/视频号/B站）
-  - 每平台：专属文案 + 配图绑定 + 视频剪辑指引
-- **步骤2**：制定完整分发计划
-  - 5 平台发布时间表（错峰 + 黄金时段）
-  - 受众标签 + 预期效果 + 风险提示
-- 创建 5 个飞书分发文档
-- 更新 TOPIC.选题状态="已发布"
-
-### Step 6: 数据分析（小数）—— 独立运行
-
-小数已从主流程拆分，通常在内容分发次日执行。
-
-**一键运行**：
-```bash
-python scripts/run_analyst.py
-```
-该脚本先运行 `mock_data_demo.py` 生成/收集数据，再启动 小数 Agent 做复盘。
-
-**分步运行**：
-```bash
-# Step 1: 生成/收集数据
-python scripts/mock_data_demo.py
-
-# Step 2: 启动 小数 分析
-python run.py --agent analyze
-```
-
-**分析内容**：
-- 读取 **数据库** 表中最新记录（数据状态="待分析"）
-- 读取关联选题、资产、分发文档摘要
-- LLM 深度分析：
-  - 数据与选题策划的关联分析
-  - 各平台差异原因分析
-  - 内容质量归因
-  - 3-5 条可沉淀经验
-  - 选题策略优化建议
-- 产出：
-  - **经验总结文档**（飞书云文档）
-  - **数据分析文档**（飞书云文档）
-- 更新数据库表：数据状态→"已分析"，记录文档链接
-
----
-
-## 8 张 Bitable 表
-
-| 表名 | 用途 | 记录数 |
-|------|------|--------|
-| **信源配置** | 7个信息源的配置 | 7条（种子） |
-| **热帖库** | 小哨采集的原始内容（含原文链接、原文摘要） | 21条/轮 |
-| **选题库** | 小编筛选后的选题方案（含原文摘要、数据回流ID） | 3条/轮 |
-| **内容资产库** | 生产流水线+所有文档链接（文案/配图/视频/审改/分发） | 1条/选题 |
-| **数据库** | 小数的数据分析结果（经验文档+分析文档链接） | 1条/选题 |
-| **KOC人设** | 虚拟KOC的人设设定 | 1条（种子） |
-| **Agent花名册** | 9个Agent的档案 | 9条（种子） |
-| **Agent协作日志** | 执行轨迹（开始时间/结束时间/耗时秒数） | 10+条/轮 |
-
----
-
-## 关键文档索引
-
-| 文档 | 说明 | 优先级 |
-|------|------|--------|
-| [docs/AGENT_PROMPTS_MASTER.md](docs/AGENT_PROMPTS_MASTER.md) | 所有Agent的完整System Prompt（2556行工程文档） | ⭐⭐⭐⭐⭐ |
-| [docs/AGENT_ROSTER.md](docs/AGENT_ROSTER.md) | 9位虚拟员工档案+组织架构 | ⭐⭐⭐⭐⭐ |
-| [docs/CONTENT_DESIGN.md](docs/CONTENT_DESIGN.md) | 4类内容产物设计（Bitable+云文档混合架构） | ⭐⭐⭐⭐⭐ |
-| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | 项目概述+商业模式+核心差异化 | ⭐⭐⭐⭐⭐ |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | 8张表的字段定义+样例数据 | ⭐⭐⭐⭐ |
-| [docs/KOC_PERSONA.md](docs/KOC_PERSONA.md) | KOC「学AI的刘同学」人设 | ⭐⭐⭐⭐ |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构、数据流、设计模式详解 | ⭐⭐⭐⭐ |
-| [worklog.md](worklog.md) | 完整开发日志（2026-05-03至今） | ⭐⭐⭐ |
-| [QUICKSTART.md](QUICKSTART.md) | 快速开始指南 | ⭐⭐⭐ |
-
----
-
-## 技术栈
-
-| 组件 | 技术 | 说明 |
-|------|------|------|
-| 编排引擎 | **LangGraph** | 状态图驱动9 Agent协作 |
-| LLM | **Doubao 2.0** (火山方舟) | 通过OpenAI协议调用 |
-| 存储 | **飞书 Bitable** | 8张多维表格，无外部数据库 |
-| SDK | lark-oapi + langchain-openai | 飞书+LLM双端对接 |
-| 工作流 | 状态机驱动 | Bitable状态流转而非内存状态 |
-
----
-
-## 最近更新
-
-### 2026-05-14 v3.1 修复：小数拆分 + set_permissions 修复
-
-- 🔀 **小数从主流程拆分**：主流程在小发写入协作日志后结束，小数改为独立脚本 `scripts/run_analyst.py`（先 mock_data + 后 analyze），适配"数据收集在次日"的真实业务场景
-- 🔧 **set_permissions 修复**：移除 JSON body 中的非法字段 `"type": "public"`，改为 URL query parameter `?type=docx`，解决所有 Agent 文档权限设置报 `field validation failed` 的问题
-- 🔧 **storage.update 失败可见**：当 `update_record` 返回 False 时打印 `[警告] 更新记录失败` 日志，避免静默失败
-
-### 2026-05-13 v3.1 全流程修复与字段完善
-
-- 🔧 **production_sync 阻断修复**：RuntimeError 被自身 try-except 捕获导致审改提前启动 → 将检查逻辑移出 try-except，真正阻断未完成的流程
-- 🔧 **文档读取修复**：`elements[0].text.content` → `elements[0].text_run.content`，修正 block 属性名和 block_type 常量
-- 🔧 **批量写入修复**：飞书 API 单次 block 上限为 50（非 100），`batch_size` 修正
-- 📋 **数据字段完善**：热帖库补充 `原文链接`、选题库新增 `原文摘要`、Agent协作日志任务类型明确枚举
-- 📊 **小数重构**：从数据库表读取真实数据，生成经验文档 + 数据分析文档
-- 🧪 **端到端验证**：新增 `scripts/verification/e2e_verify_v2.py`，12min 全链路跑通
-
-### 2026-05-12 文件夹结构整理
-
-- 📁 重构文件夹结构，43个文件归位
-- 📄 文档文件 → docs/
-- 🧪 测试文件 → tests/
-- 📊 测试报告 → reports/
-- 💾 数据文件 → data/
-- 📝 归档脚本 → scripts/archive/
-- 🗑️ 删除空文件 (EOF, PYEOF)
-
----
-
-## 作者
-
-**ZQ (Vendow)** - 清华大学 SIGS · 未来人居研究院
-
-- GitHub: [@Vendow-ZQ](https://github.com/Vendow-ZQ)
-- 赛事：飞书 AI 校园挑战赛
-
----
-
-*NewsAI - AI虚拟新闻编辑部 · 把硅谷的 AI 热点，连夜翻译成小红书的爆款。*

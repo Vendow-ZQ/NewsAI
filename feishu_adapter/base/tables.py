@@ -202,7 +202,7 @@ TOPIC_FIELDS: List[Dict[str, Any]] = [
 
     # === 状态字段（v3 核心）===
     make_field("选题状态", FIELD_TYPE_SINGLE_SELECT, required=True,
-               options=["待选择", "已选中", "生产中", "审改中", "分发中", "已发布", "已弃"]),
+               options=["待选择", "已选中", "生产中", "审改中", "待人工审核", "分发中", "待发布", "已发布", "已弃"]),
 
     # === 时间戳 ===
     make_field("创建时间", FIELD_TYPE_DATETIME, required=True),
@@ -235,9 +235,9 @@ ASSET_FIELDS: List[Dict[str, Any]] = [
     make_field("视频状态", FIELD_TYPE_SINGLE_SELECT,
                options=["未开始", "生产中", "已完成"]),
     make_field("审改状态", FIELD_TYPE_SINGLE_SELECT,
-               options=["未开始", "第1轮审改中", "第2轮审改中", "第3轮审改中", "已通过", "已强制通过", "卡死"]),
+               options=["未开始", "第1轮审改中", "第2轮审改中", "第3轮审改中", "已通过", "已强制通过", "待人工审核", "卡死"]),
     make_field("分发状态", FIELD_TYPE_SINGLE_SELECT,
-               options=["未开始", "生产中", "已生成"]),
+               options=["未开始", "生产中", "部分失败", "生成失败", "已生成"]),
 
     # === 内容资产文档链接 ===
     make_field("文案文档链接", FIELD_TYPE_URL),

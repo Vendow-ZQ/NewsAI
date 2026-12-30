@@ -41,7 +41,10 @@ async def run_once(topic_id: str = None):
         logger.info(f"执行图流程，选题ID: {topic_id or '未指定'}")
         result = await graph.ainvoke(state)
 
-        logger.info("流程完成")
+        if result.get("review_verdict") == "待人工审核":
+            logger.warning("已暂停，待人工审核")
+        else:
+            logger.info("流程结束")
         logger.info(f"执行日志: {result.get('execution_log', [])}")
 
         return result
@@ -51,7 +54,7 @@ async def run_once(topic_id: str = None):
         raise
 
 
-async def run_agent(agent_name: str):
+async def run_agent(agent_name: str, topic_id: str = None):
     """单独运行指定 Agent（调试用）。"""
     logger.info(f"单独运行 Agent: {agent_name}")
 
@@ -69,6 +72,7 @@ async def run_agent(agent_name: str):
             "content": ("core.agents.content_writer", "ContentWriterAgent"),
             "visual": ("core.agents.visual_designer", "VisualDesignerAgent"),
             "script": ("core.agents.script_writer", "ScriptWriterAgent"),
+            "edit": ("core.agents.editor", "EditorAgent"),
             "review": ("core.agents.reviewer", "ReviewerAgent"),
             "distribute": ("core.agents.distributor", "DistributorAgent"),
             "analyze": ("core.agents.analyst", "AnalystAgent"),
@@ -84,7 +88,7 @@ async def run_agent(agent_name: str):
         agent_class = getattr(module, class_name)
 
         agent = agent_class(storage, llm)
-        result = agent.execute({})
+        result = agent.execute({"topic_id": topic_id} if topic_id else {})
 
         logger.info(f"Agent {agent_name} 运行完成")
         logger.info(f"结果: {result}")
@@ -104,8 +108,8 @@ async def main():
     args = parser.parse_args()
 
     if args.agent:
-        await run_agent(args.agent)
-    elif args.once:
+        await run_agent(args.agent, args.topic)
+    elif args.once or args.topic:
         await run_once(args.topic)
     else:
         parser.print_help()

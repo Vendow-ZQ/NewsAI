@@ -19,6 +19,8 @@ import json
 import time
 from typing import Any
 
+from core.storage.id_generator import IDGenerator
+
 
 class BaseAgent(ABC):
     """Agent 基类，模板方法模式。
@@ -38,6 +40,10 @@ class BaseAgent(ABC):
         """
         self.storage = storage
         self.llm = llm_client
+
+    def _task(self, context, allowed_states):
+        from core.agents.task import resolve_task
+        return resolve_task(self.storage, context, allowed_states)
 
     def execute(self, context: dict) -> dict:
         """
@@ -129,7 +135,7 @@ class BaseAgent(ABC):
             output_summary = "Completed"
 
         log_entry = {
-            "id": f"LOG-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{self.name}",
+            "id": IDGenerator.generate("LOG"),
             "AgentID": self._get_agent_id(),
             "Agent花名": str(self.name),
             "任务类型": task_type,

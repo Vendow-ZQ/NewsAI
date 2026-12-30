@@ -1,11 +1,11 @@
 """LangGraph 共享 State 定义 - v3.0。
 
-支持 6 状态字段的状态机：
+支持状态字段的状态机：
 - current_topic_id: 当前选题 ID
 - current_asset_id: 当前资产 ID（v3 新增）
 - revision_count: 审改轮次（0-3）
 - max_revisions: 最大审改轮次（默认 3）
-- review_verdict: 审查结论（"通过" / "需修改"）
+- review_verdict: 审查结论（"通过" / "需修改" / "待人工审核"）
 - errors: 错误列表（并发安全）
 - execution_log: 执行日志（并发安全）
 """

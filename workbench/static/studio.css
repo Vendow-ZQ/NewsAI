@@ -1,0 +1,107 @@
+.studio {
+  margin-block: 16px;
+}
+.studio select,
+.studio-choices select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+}
+.studio :is(form, .hd) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.studio input {
+  min-width: 160px;
+  flex: 1;
+  margin: 0;
+  padding: 9px 14px;
+}
+.studio [hidden] {
+  display: none;
+}
+.studio audio {
+  width: 100%;
+  margin-top: 16px;
+}
+.studio-choices,
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.studio-choices label,
+.shot {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.shot,
+.hit {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin-top: 16px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.shot img {
+  width: 100%;
+  height: auto;
+  max-height: 340px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.shot summary,
+.shot label {
+  cursor: pointer;
+}
+.shot details {
+  color: var(--sub);
+  font-size: 13px;
+}
+.art-inline {
+  margin: 16px 0;
+}
+.art-inline figcaption {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.studio > .more,
+.hit p {
+  margin-block: 12px;
+}
+.hit .more {
+  font-size: 16px;
+}
+@media (max-width: 820px) {
+  .studio-choices,
+  .gallery {
+    grid-template-columns: 1fr;
+  }
+}
+
+.paper .text a.more {
+  display: inline;
+  white-space: nowrap;
+  margin-inline: 3px;
+}
+
+.shot-edit {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin: 16px 0;
+}
+.shot-edit input {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .shot-edit {
+    grid-template-columns: 1fr;
+  }
+}

@@ -2,7 +2,7 @@
 
 v3.0 改造：
 - 审三件（小文长文 + 小图素材池 + 小播脚本）
-- 强制通过保留遗留问题（v3 修复 Bug 11）
+- 达到轮次上限后交给人工审核
 - 保留 issues 不清空
 """
 
@@ -12,7 +12,7 @@ from typing import Any
 
 from core.agents.base import BaseAgent, current_timestamp_ms, parse_koc_data
 from core.prompts.shared.koc_persona import render_koc_block
-from core.storage.id_generator import IDGenerator
+from core.agents.task import read_documents, update_required
 from core.utils.llm_output_parser import LLMOutputError, invoke_with_retry
 
 
@@ -37,7 +37,7 @@ class ReviewerAgent(BaseAgent):
 - pass → 进入小发分发
 - needs_revision → 进入小改修改循环（最多 3 轮）
 
-⚠️ 重要：第 3 轮如果仍有问题，强制 pass 但必须保留遗留问题清单写入 final_note 和 issues。
+发现问题必须返回 needs_revision，无论第几轮。
 不允许清空 issues 假装通过。
 </role>
 
@@ -58,23 +58,7 @@ class ReviewerAgent(BaseAgent):
             koc_record = self.storage.get_by_id("KOC人设", "KOC-001")
             koc = parse_koc_data(koc_record.data) if koc_record else {}
 
-            # 读"审改中"或"生产中"状态的选题
-            topics = self.storage.query("选题库", limit=10)
-            active_topics = [t.data for t in topics
-                           if t.data.get("选题状态") in ["生产中", "审改中"]]
-            if not active_topics:
-                raise RuntimeError("没有待审查的选题")
-            topic = active_topics[0]
-
-            # 读 ASSET
-            asset_id = topic.get("关联资产ID", "")
-            asset = None
-            if asset_id:
-                asset_record = self.storage.get_by_id("内容资产库", asset_id)
-                asset = asset_record.data if asset_record else {}
-
-            if not asset:
-                raise RuntimeError(f"ASSET {asset_id} 不存在")
+            topic, asset = self._task(context, {"审改中"})
 
             # 读 3 件资产文档
             doc_contents = self._read_doc_contents(asset)
@@ -94,32 +78,8 @@ class ReviewerAgent(BaseAgent):
             print(f"[小审] 读取上游数据失败: {e}")
             raise
 
-    def _read_doc_contents(self, asset: dict) -> dict:
-        """读取 3 件资产的文档内容"""
-        from feishu_adapter.docs.feishu_doc_storage import FeishuDocStorage
-        doc_storage = FeishuDocStorage()
-        contents = {}
-
-        for field, key in [
-            ("文案文档链接", "long_form_doc"),
-            ("图片提示词文档链接", "image_pool_doc"),
-            ("视频脚本文档链接", "script_doc"),
-        ]:
-            url = asset.get(field, "")
-            if url:
-                try:
-                    url_str = url.get("link", "") if isinstance(url, dict) else url
-                    doc_id = url_str.split("/docx/")[-1].split("?")[0] if url_str else ""
-                    if doc_id:
-                        content = doc_storage.read_doc_content(doc_id)
-                        contents[key] = content[:3000] if content else ""
-                except Exception as e:
-                    print(f"[小审] 读取 {field} 失败: {e}")
-                    contents[key] = ""
-            else:
-                contents[key] = ""
-
-        return contents
+    def _read_doc_contents(self, asset):
+        return read_documents(asset)
 
     def _invoke_tools(self, context: dict, upstream_data: dict) -> dict:
         """小审不需要外部工具"""
@@ -147,23 +107,14 @@ class ReviewerAgent(BaseAgent):
 
         thinking, answer, raw = invoke_with_retry(self.llm, messages, max_retries=3)
 
-        # v3 修复 Bug 11：第 3 轮强制通过保留 issues
-        verdict = answer.get("verdict", "needs_revision")
-        forced_pass = answer.get("forced_pass", False)
+        verdict = answer.get("verdict")
         issues = answer.get("issues", [])
-
-        # v3.2 修复：revision_count 是已完成轮次，new_round = revision_count + 1
-        # 当 revision_count >= 2 时，本轮是第 3 轮或更多，强制通过
-        if revision_count >= 2 and verdict != "pass":
-            verdict = "pass"
-            forced_pass = True
-            answer["verdict"] = "pass"
-            answer["forced_pass"] = True
-            answer["final_note"] = (
-                f"⚠️ 达到最大审改轮次（3 轮），强制通过。"
-                f"仍有 {len(issues)} 处遗留问题（详见 issues），建议人工 review。"
-            )
-            print(f"[小审] 第 {revision_count + 1} 轮强制通过，保留 {len(issues)} 处遗留问题")
+        if verdict not in ("pass", "needs_revision") or not isinstance(issues, list):
+            raise ValueError("无效审核结果")
+        if answer.get("forced_pass") or (verdict == "pass" and issues):
+            raise ValueError("拒绝强制通过或带未解决问题的通过结果")
+        if verdict == "needs_revision" and revision_count + 1 >= context.get("max_revisions", 3):
+            answer["verdict"] = "human_review"
 
         return {
             "review_result": answer,
@@ -179,18 +130,18 @@ class ReviewerAgent(BaseAgent):
 {koc_block}
 
 <input>
-当前审改轮次：{revision_count}（最大 3）
+当前审改轮次：{revision_count + 1}
 选题 ID：{topic.get('id', '')}
 选题标题：{topic.get('选题标题', '')}
 
 【待审件 1：小文长文】
-{long_form[:2000] if long_form else '（长文文档未找到）'}
+{long_form if long_form else '（长文文档未找到）'}
 
 【待审件 2：小图素材池（5-8 张图的描述+prompt）】
-{image_pool[:1500] if image_pool else '（素材池文档未找到）'}
+{image_pool if image_pool else '（素材池文档未找到）'}
 
 【待审件 3：小播视频脚本】
-{script[:1500] if script else '（脚本文档未找到）'}
+{script if script else '（脚本文档未找到）'}
 </input>
 
 <rules>
@@ -223,13 +174,6 @@ class ReviewerAgent(BaseAgent):
 verdict = "pass" 当且仅当 4 维度 × 3 件资产 全部通过
 verdict = "needs_revision" 当任意维度任意资产发现问题
 
-【强制通过规则（v3 修复 Bug 11）】
-if revision_count == 3 且仍有问题：
-- verdict = "pass"
-- forced_pass = true
-- issues 保留最后一轮的问题清单（不清空！）
-- final_note 明确标注遗留问题
-
 【issues 字段格式】
 每条 issue 必须包含：
 - 位置：精确到「资产 + 段落」
@@ -244,7 +188,7 @@ if revision_count == 3 且仍有问题：
 □ 4 维度 × 3 件资产 都明确给了判定
 □ issues 每条包含 位置/类型/严重度/原文/问题描述/建议修改
 □ verdict 与 issues 一致
-□ revision_count >= 3 时 verdict 强制 pass、forced_pass = true、issues 保留
+□ 任何轮次都必须保留未解决的问题
 □ verdict = pass 时输出 final_version 或 final_note
 </self_check>
 
@@ -259,7 +203,6 @@ if revision_count == 3 且仍有问题：
         revision_count = result.get("revision_count", 0)
 
         verdict = review_result.get("verdict", "needs_revision")
-        forced_pass = review_result.get("forced_pass", False)
         issues = review_result.get("issues", [])
         final_note = review_result.get("final_note", "")
 
@@ -300,39 +243,19 @@ if revision_count == 3 且仍有问题：
             print(f"[小审] 审改文档已更新: 第 {new_round} 轮")
 
         except Exception as e:
-            print(f"[小审] 更新审改文档失败: {e}")
+            raise RuntimeError("审改文档写入失败") from e
 
-        # 更新 ASSET
-        if asset_id:
-            try:
-                # 确定审改状态
-                if verdict == "pass":
-                    review_status = "已通过" if not forced_pass else "已强制通过"
-                else:
-                    review_status = f"第{new_round}轮审改中"
-
-                update_data = {
-                    "审改状态": review_status,
-                    "审改轮次": new_round,
-                    "审改文档链接": doc_url,
-                }
-
-                if forced_pass:
-                    update_data["审改遗留问题"] = json.dumps(issues, ensure_ascii=False)
-
-                self.storage.update("内容资产库", asset_id, update_data)
-
-                # 如果通过，更新 TOPIC 状态
-                if verdict == "pass":
-                    self.storage.update("选题库", topic_id, {
-                        "选题状态": "分发中",
-                    })
-                    print(f"[小审] 审查通过，进入分发阶段")
-                else:
-                    print(f"[小审] 第 {new_round} 轮审查: 需修改，{len(issues)} 处问题")
-
-            except Exception as e:
-                print(f"[小审] 更新 ASSET 失败: {e}")
+        passed = verdict == "pass"
+        manual = verdict == "human_review"
+        status = "已通过" if passed else ("待人工审核" if manual else f"第{new_round}轮审改中")
+        update_required(self.storage, "内容资产库", asset_id, {
+            "审改状态": status, "审改轮次": new_round, "审改文档链接": doc_url,
+            "审改遗留问题": json.dumps(issues, ensure_ascii=False),
+        })
+        if passed or manual:
+            update_required(self.storage, "选题库", topic_id, {
+                "选题状态": "分发中" if passed else "待人工审核",
+            })
 
         result["doc_url"] = doc_url
 

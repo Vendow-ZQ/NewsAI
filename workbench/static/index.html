@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NewsAI · 指挥中心</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/extra.css" />
+    <link rel="stylesheet" href="/studio.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <button id="menu" aria-label="切换侧栏"></button
+        ><a href="#home"
+          ><svg viewBox="0 0 38 38" width="34" height="34">
+            <rect x="2" y="5" width="10" height="29" rx="5" fill="#4285f4" />
+            <rect x="26" y="4" width="10" height="30" rx="5" fill="#34a853" />
+            <path
+              d="M7 10L31 29"
+              stroke="#fbbc04"
+              stroke-width="10"
+              stroke-linecap="round"
+            />
+            <path
+              d="M7 10L19 19.5"
+              stroke="#ea4335"
+              stroke-width="10"
+              stroke-linecap="round"
+            /></svg
+          >NewsAI</a
+        >
+      </div>
+      <div class="workspace-tools">
+        <button class="search" id="search" aria-label="搜索任务、内容和热点"></button>
+        <div id="content-picker"></div>
+      </div>
+      <div class="right">
+        <div class="model-wrap">
+          <button
+            id="mode"
+            aria-expanded="false"
+            aria-controls="model-panel"
+          ></button>
+          <section
+            hidden
+            id="model-panel"
+            class="x-panel"
+            aria-label="模型连接"
+          ></section>
+        </div>
+        <button id="notice" aria-label="待办"></button>
+      </div>
+    </header>
+    <aside id="nav"></aside>
+    <main id="app"></main>
+    <dialog id="dialog"></dialog>
+    <div id="toast" role="status"></div>
+    <script src="/icons.js"></script>
+    <script src="/extra.js"></script>
+    <script src="/studio.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

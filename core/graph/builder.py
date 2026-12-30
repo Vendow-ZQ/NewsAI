@@ -1,13 +1,4 @@
-"""LangGraph 图构建工厂 - v3.0。
-
-流程：
-1. 小哨（信息采集）→ 小编（选题策划）
-2. Fan-out: 小编并发到生产组3人（小文、小图、小播）
-3. Fan-in: 3人完成后到 production_sync（状态同步）
-4. production_sync → 小审
-5. 审改循环：小审 → 小改 → 小审（最多3轮）
-6. 小发（分发）→ 小数（复盘）→ 结束
-"""
+"""自动采集或指定选题 → 长文 → 配图与脚本 → 审改 → 分发草稿。"""
 
 from langgraph.graph import StateGraph, END
 from typing import Any
@@ -51,7 +42,10 @@ def build_newsai_graph(storage: Any, llm: Any):
     workflow.add_node("小发", create_distributor_node(storage, llm))
 
     # 设置入口
-    workflow.set_entry_point("小哨")
+    workflow.set_conditional_entry_point(
+        lambda state: "小文" if state.current_topic_id else "小哨",
+        {"小文": "小文", "小哨": "小哨"},
+    )
 
     # 顺序边：小哨 → 小编
     workflow.add_edge("小哨", "小编")
@@ -64,8 +58,7 @@ def build_newsai_graph(storage: Any, llm: Any):
     workflow.add_edge("小文", "小播")
 
     # Fan-in: 小图+小播完成后到 production_sync
-    workflow.add_edge("小图", "production_sync")
-    workflow.add_edge("小播", "production_sync")
+    workflow.add_edge(["小图", "小播"], "production_sync")
 
     # production_sync → 小审
     workflow.add_edge("production_sync", "小审")
@@ -74,7 +67,7 @@ def build_newsai_graph(storage: Any, llm: Any):
     workflow.add_conditional_edges(
         "小审",
         should_continue_review,
-        {"继续审改": "小改", "审改完成": "小发"}
+        {"继续审改": "小改", "审改完成": "小发", "停止": END}
     )
     workflow.add_edge("小改", "小审")
 
