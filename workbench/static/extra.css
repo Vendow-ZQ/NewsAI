@@ -1,15 +1,10 @@
 .x-stack,
-.x-layout,
 .x-form,
 .x-fields,
 .x-bars {
   display: grid;
   gap: 16px;
   min-width: 0;
-}
-.x-layout {
-  grid-template-columns: minmax(0, 1.6fr) minmax(328px, 1fr);
-  align-items: start;
 }
 .x-panel {
   min-width: 0;
@@ -198,6 +193,30 @@
   margin: 0 0 24px;
   font-variant-numeric: tabular-nums;
 }
+.x-totals > div {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f5f8fd;
+}
+.x-bars .x-empty {
+  min-height: 0;
+  padding: 0;
+}
+.x-bars .x-empty a {
+  color: #1967d2;
+}
+@media (max-width: 600px) {
+  .x-totals {
+    gap: 6px;
+  }
+  .x-totals > div {
+    padding: 12px 6px;
+    text-align: center;
+  }
+  #app[data-page="analytics"] .x-heading {
+    flex-wrap: wrap;
+  }
+}
 .x-totals span {
   display: block;
   color: #55657a;
@@ -265,11 +284,6 @@
 .x-panel button:disabled {
   opacity: 0.55;
   cursor: default;
-}
-@media (max-width: 1080px) {
-  .x-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 @media (max-width: 600px) {
   .x-panel {

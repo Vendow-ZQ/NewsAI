@@ -109,6 +109,59 @@ def frames(j, files):
     )
 
 
+def evidence(j):
+    """Record verifiable provenance separately from editorial judgment."""
+    sources = {r["ref"]: r for r in j.get("research", [])}
+    lines = [line.strip() for line in j["article"].splitlines() if line.strip()]
+    quotes = {
+        p["ref"]
+        for p in j.get("proof", [])
+        if p.get("quote")
+        and p["quote"] in (sources.get(p["ref"], {}).get("text") or "")
+    }
+    rows, warnings = [], []
+    for n, line in enumerate(lines, 1):
+        ids = sorted(set(map(int, re.findall(r"\[(\d+)\]", line))))
+        pics = [p for p in j.get("illustrations", []) if p.get("paragraph") == n]
+        if not ids and not pics and (line.startswith("#") or not j.get("tracking")):
+            continue
+        original = [k for k in ids if sources.get(k, {}).get("mode") == "原文节选"]
+        summary = [k for k in ids if sources.get(k, {}).get("mode") == "检索摘要"]
+        if sources and any(k not in sources for k in ids):
+            warnings.append(f"第{n}段引用未读材料")
+        if summary and not original and re.search(r"“[^”]{8,}”", line):
+            warnings.append(f"第{n}段仅有摘要，请核对直接引语")
+        numbers = set(
+            re.findall(
+                r"\d+(?:\.\d+)?%", re.sub(r"\[\d+\]", "", line).replace("％", "%")
+            )
+        )
+        texts = " ".join(sources.get(k, {}).get("text") or "" for k in ids)
+        missing = numbers - set(
+            re.findall(r"\d+(?:\.\d+)?%", texts.replace("％", "%").replace(" %", "%"))
+        )
+        if missing and sources:
+            warnings.append(
+                f"第{n}段材料未匹配 {'、'.join(sorted(missing))}，请核对口径或计算依据"
+            )
+        for p in pics:
+            if p.get("ref") and p["ref"] not in ids:
+                warnings.append(f"第{n}段配图来源与本段引用不一致")
+            if p.get("match") and p["match"] not in line:
+                warnings.append(f"第{n}段配图关键词已变化，请核对图文关系")
+        rows.append(
+            dict(
+                paragraph=n,
+                refs=ids,
+                original=original,
+                summary=summary,
+                quoted=sorted(quotes.intersection(original)),
+                images=len(pics),
+            )
+        )
+    return rows, warnings
+
+
 def findings(j):
     checks = []
     refs = j.get("references", [])

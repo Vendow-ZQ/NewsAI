@@ -16,7 +16,7 @@ def issue(target):
     return {
         "target": target,
         "problem": "待核对" if target != "human" else "转载授权未确认",
-        "location": "第2段",
+        "location": "第1段",
         "fix": "标清研究条件" if target != "human" else "联系作者",
     }
 
@@ -135,7 +135,9 @@ def run(server, monkeypatch, reviews, *, plan=None, rewrite="改稿[1]", **chang
                 else json.dumps(dict.fromkeys(revision42.OWNERS, "具体操作"))
             )
         assert "article" in payload["revision_notes"]
-        return rewrite
+        return json.dumps(
+            dict(edits=[dict(paragraph=1, old=payload["paragraphs"][0], new=rewrite)])
+        )
 
     monkeypatch.setattr(server.engine, "ask", ask)
     server.save({**job(), **changes})
@@ -146,10 +148,10 @@ def run(server, monkeypatch, reviews, *, plan=None, rewrite="改稿[1]", **chang
 @pytest.mark.parametrize(
     ("targets", "route"),
     [
-        (["article"], ["小文", "小图", "小播"]),
+        (["article"], ["小文"]),
         (["poster"], ["小图", "小播"]),
         (["script"], ["小播"]),
-        (["article", "script", "human"], ["小文", "小图", "小播"]),
+        (["article", "script", "human"], ["小文", "小播"]),
     ],
 )
 def test_rework_rechecks_only_affected_dependencies(
@@ -298,6 +300,73 @@ def test_source_headline_does_not_trigger_new_title(monkeypatch):
         revision_notes={"article": "引用报道标题，说明只读到摘要"},
         issues=[issue("article")],
     )
-    replies = iter(["改稿[1]"])
+    replies = iter(
+        [json.dumps(dict(edits=[dict(paragraph=1, old="原稿", new="改稿")]))]
+    )
     monkeypatch.setattr(revision42.engine, "ask", lambda *args: next(replies))
     assert "topic" not in revision42.rewrite(data)
+
+
+def test_local_patch_preserves_whitespace_and_rejects_unbounded_changes():
+    source = "首段[1]\n\n错字[2]\n## 结尾\n"
+    fix = dict(paragraph=2, old="错字", new="改正")
+    assert revision42.apply_edits(source, [fix]) == source.replace("错字", "改正")
+    for edits in (
+        [fix, fix],
+        [dict(fix, new="拆\n段")],
+        [dict(fix, old="不存在")],
+        [dict(fix, paragraph=0)],
+        [dict(fix, old="错字[2]", new="")],
+    ):
+        with pytest.raises(ValueError):
+            revision42.apply_edits(source, edits)
+
+
+def test_evidence_and_package(tmp_path):
+    from workbench import wechat, qa41
+    import io
+    import zipfile
+
+    (tmp_path / "image.png").write_bytes(b"image")
+    j = job()
+    j.update(
+        article="开头 42%[1]\n\n## 详情\n第二段[1]",
+        illustrations=[dict(paragraph=1, url="/media/image.png", ref=2)],
+        poster="",
+    )
+    rows, warnings = qa41.evidence(j)
+    assert rows[0]["original"] == [1] and len(warnings) == 2
+    with zipfile.ZipFile(io.BytesIO(wechat.export(j, tmp_path))) as z:
+        text = z.read("article.md").decode()
+        assert (
+            text.index("开头") < text.index("images/image.png") < text.index("## 详情")
+        )
+        assert z.read("images/image.png") == b"image"
+        assert "https://example.org/ref" in text
+    j["illustrations"][0]["url"] = "/media/../image.png"
+    with pytest.raises(ValueError):
+        wechat.export(j, tmp_path)
+
+
+def test_only_named_shot_changes(monkeypatch):
+    from workbench import broadcast, film42
+
+    old = [
+        dict(text=t, layers=[["c", "disc", "red", 200, 100, 20, 20, ""]])
+        for t in ("开始。", "中间。", "结束。")
+    ]
+    direction = film42.compile_score(old, "稿", set(), broadcast._parts)["direction"]
+    j = dict(
+        article="稿",
+        previous_direction=direction,
+        revision_notes={"script": "修改"},
+        issues=[dict(target="script", location="第2镜")],
+    )
+    monkeypatch.setattr(
+        film42.engine,
+        "ask",
+        lambda *_: json.dumps([dict(old[1], shot=2, text="改了。")]),
+    )
+    revised = film42.direct(j, {}, [], [], broadcast._parts)["direction"]
+    assert [r["text"] for r in revised] == ["开始。", "改了。", "结束。"]
+    assert revised[::2] == direction[::2]

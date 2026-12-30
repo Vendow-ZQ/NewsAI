@@ -261,7 +261,17 @@ def direct(j, account, memories, pictures, parts):
         "proof": j.get("proof"),
         "revision_notes": j.get("revision_notes"),
     }
-    if j.get("previous_direction") and set(j.get("revision_notes") or {}) == {"script"}:
+    previous = j.get("previous_direction")
+    targets = set()
+    if previous and "script" in (j.get("revision_notes") or {}):
+        for issue in j.get("issues", []):
+            if issue.get("target") == "script":
+                targets.update(
+                    int(n) for n in re.findall(r"第(\d+)镜", issue["location"])
+                )
+        if targets:
+            prompt += f"只返回需替换的镜头 {sorted(targets)}，按镜号递增，数组元素各带整数字段 shot 为原镜号。"
+        base_prompt = prompt
         payload["上轮镜头"] = j["previous_direction"]
         prompt += "\n本次只修口播视频，保留已正确的内容和图层，删掉指代不清的句子。不要用‘更新里’开头，点明机构和人在进行什么工作。若有可比较的百分比，把同一分组的两个值用 chart 并列重绘到同一镜，讲清分组含义，禁止将组间差异说成时间趋势。"
     for trial in range(3):
@@ -270,6 +280,19 @@ def direct(j, account, memories, pictures, parts):
             if len(answer) > 45000:
                 raise ValueError("脚本太长")
             rows = json.loads(answer[answer.index("[") : answer.rindex("]") + 1])
+            if targets:
+                if (
+                    not isinstance(rows, list)
+                    or not all(isinstance(r, dict) for r in rows)
+                    or [r.get("shot") for r in rows] != sorted(targets)
+                    or min(targets) < 1
+                    or max(targets) > len(previous)
+                ):
+                    raise ValueError("请仅按镜号返回指定镜头")
+                merged = list(previous)
+                for row in rows:
+                    merged[row["shot"] - 1] = row
+                rows = merged
             result = compile_score(
                 rows, j["article"], {p["id"] for p in pictures}, parts
             )
@@ -287,7 +310,8 @@ def direct(j, account, memories, pictures, parts):
                 raise ValueError(
                     "同镜出现两组百分比请用chart重绘；口径不可比较则分镜说明"
                 )
-            match_assets(result, pictures)
+            if not targets:
+                match_assets(result, pictures)
             return result
         except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
             reason = (
@@ -403,9 +427,14 @@ function annotatedSource(shot,layout,stage,move,incoming,outgoing,palette){
  }
  const rowHeight=Math.min(55,stage*.42/Math.max(1,rows.length));
  const boundary=stage-rows.length*rowHeight-14;
- const zoom=.96+.04*move;
- const w=580*zoom,h=(boundary-30)*zoom;
- let art=`<image x="${300-w/2}" y="${(boundary-h)/2}" width="${w}" height="${h}" href="${shot.src}" preserveAspectRatio="xMidYMid meet"/>`;
+ // Start with the complete document. Pan only over wide raster evidence.
+ const ratio=shot.ratio||1, full=V&&ratio>=1.25;
+ const detail=full&&!shot.src.includes('image/svg')&&ratio>=1.5;
+ const room=boundary-12;
+ const zoom=detail?1+Math.min(.65,Math.max(0,room*ratio/600-1))*ease((move-.18)/.32):1;
+ const w=full?600*zoom:580,h=full?Math.min(room,w/ratio):room;
+ const x=detail?(600-w)*ease((move-.48)/.52):300-w/2;
+ let art=`<image data-evidence="true" x="${x}" y="${(boundary-h)/2}" width="${w}" height="${h}" href="${shot.src}" preserveAspectRatio="xMidYMid meet"/>`;
  if(rows.length)art+=`<path d="M24 ${boundary}H576" stroke="${palette.gray}" stroke-opacity=".42" stroke-width="2"/><path d="M24 ${boundary}H${24+552*move}" stroke="${palette.red}" stroke-width="3"/>`;
  rows.forEach((row,i)=>{
     const slot=570/row.items.length;
@@ -424,8 +453,9 @@ function scene(t){
  const start=D.ends[i-1]||0,duration=Math.max(.001,D.ends[i]-start);
  const f=clamp((t-start)/duration), {ink,paper,accent:red}=D.style;
  const palette={ink,paper,red,gray:'#A7A59F',white:'#FFFFFF'};
- const stage=shot.stageHeight===520?520:300;
- const cx=W/2,cy=V?396:241,scale=V?.78:Math.min(1.13,324/stage);
+ const wide=V&&shot.src&&!shot.chart.length&&shot.ratio>=1.25;
+ const stage=wide?500:shot.stageHeight===520?520:300;
+ const cx=W/2,cy=wide?387:V?396:241,scale=wide?W/600:V?.78:Math.min(1.13,324/stage);
  const chars=shot.chars||[], cueAt=shot.cue?shot.text.indexOf(shot.cue):-1;
  let cue=.45,progress=0,index=0;
  for(const word of chars){
@@ -482,7 +512,7 @@ function scene(t){
     return `<g transform="translate(${X} ${Y})" opacity="${alpha}">${part}</g>`;
  };
  const priority=l=>l[1]==='text'?3:layout.named.has(l)?2:l[1]==='path'?0:1;
- let art=shot.src && layout.labels.length
+ let art=shot.src && (wide || layout.labels.length)
    ? annotatedSource(shot,layout,stage,move,prev?.asset===shot.asset||!prev?1:incoming,next?.asset===shot.asset?0:outgoing,palette)
    : [...layout.layers].sort((a,b)=>priority(a)-priority(b)).map(draw).join('');
  if(shot.chart.length){

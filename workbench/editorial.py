@@ -233,6 +233,22 @@ def write(j, account, memories):
             raise ValueError("所有信源只有标题，请先补充材料")
         title_rule = "线索标题仅供检索，禁止将其数字作为来源或写入报道。核对时间、版本和统计口径。原文更新时，区分当期与后续数字。安全报道只谈事实、影响与防护，不提供复现步骤。终稿第一行单独输出 ===TITLE=== 后跟一个能独立看懂、具体有力的中文标题，建议18至36字。保留关键公司、产品原名，说明谁做了什么，将最有证据的意外、分歧或读者损失前置。避免业内缩写堆砌，不渲染未经证明的舆论规模。随后另起一行写 ===BODY===，紧跟完整中文报道全文（必须包含正文及逐段[编号]，不可省略），最后才写 ===PROOF=== 和原文摘录。严禁只返回标题和摘录。标题不要使用数量，改用具体反常现象。正文超过1800字必须分节，保留3至5个独立成行的 ## 小标题。正文严禁省略数量词前的数值，数据不确定时整句换成定性表达。"
     draft = engine.ask(f"{_REPORT}\n{_COMMON}\n{_CITE}", payload)
+    # Feed concrete draft diagnostics into the existing copy pass.
+    body = draft.partition("===PROOF===")[0]
+    paragraphs = [line.strip() for line in body.splitlines() if line.strip()]
+    payload["终校复核"] = {
+        "需核查数字出处的段落": [
+            n
+            for n, line in enumerate(paragraphs, 1)
+            if re.search(r"\d", line) and not re.search(r"\[\d+\]", line)
+        ],
+        "未用于初稿的原文编号": [
+            r["ref"]
+            for r in research
+            if r.get("mode") == "原文节选" and f"[{r['ref']}]" not in body
+        ],
+        "编辑要求": "核查遗漏的关键反证或独立材料，有信息增量才补入。检查标题和导语能否让首次接触事件的读者复述新闻。",
+    }
     rules = f"{_REPORT}\n{_COPY}\n{_COMMON}\n{_CITE}\n{title_rule}"
     for attempt in range(2):
         revision = engine.ask(rules, dict(payload, draft=draft))

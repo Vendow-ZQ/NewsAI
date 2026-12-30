@@ -206,7 +206,6 @@ function picker(j, jobs = S.jobs) {
 let lastPicker = "";
 function workspaceTools(j, jobs) {
   const production = agents.some(([, , route]) => route === page);
-  document.body.classList.toggle("production", production);
   const slot = $("#content-picker");
   const value =
     production && !(page === "trends" && feedTab) ? picker(j, jobs) : "";
@@ -249,6 +248,22 @@ function status(j, a) {
     return ["待确认", "amber"];
   if (j?.done.includes(a[0])) return ["已完成", "green"];
   return ["等待中", ""];
+}
+function evidenceView(j) {
+  const rows = j.audit?.evidence || [];
+  if (!rows.length) return "";
+  const refs = (ids) =>
+    ids
+      .map((n) => {
+        const url = j.references?.[n - 1]?.url;
+        return /^https?:\/\//i.test(url)
+          ? `<a class="more" href="${esc(url)}" target="_blank" rel="noopener">[${n}]</a>`
+          : `[${n}]`;
+      })
+      .join(" ");
+  return `<details class="source41"><summary>证据核对 · ${new Set(rows.flatMap((r) => r.refs)).size} 个引用来源</summary>
+  <div class="x-table-wrap"><table class="x-table"><thead><tr><th>段落</th><th>引用</th><th>原文节选</th><th>摘要</th><th>已留摘录的来源</th><th>配图</th></tr></thead>
+  <tbody>${rows.map((r) => `<tr><td>${r.paragraph}</td>${[r.refs, r.original, r.summary, r.quoted].map((ids) => `<td>${refs(ids) || "—"}</td>`).join("")}<td>${r.images}</td></tr>`).join("")}</tbody></table></div></details>`;
 }
 function briefView(j) {
   if (!j.brief) return "";
@@ -921,7 +936,7 @@ function work(j) {
         : missing();
     case "review":
       return j.review
-        ? `<section class="card paper review-only"><h2>小审 · 审查结果</h2>${j.review_log?.length ? `<p class="meta">稿件版本 ${j.history.length}　·　模型审查 ${j.review_log.length} 次　·　自动返修 ${j.review_log.filter((r) => r.assignments).length} 次</p>` : ""}<div class="text">${esc(j.review)}</div>${j.audit?.sheet ? `<details class="source41"><summary>媒体抽帧 · ${j.audit.samples} 帧</summary><img class="cover" src="${esc(j.audit.sheet)}" alt="抽帧检查"></details>` : ""}<div class="actions">${ready ? btn("修改内容", "go:edit") : ""}${j.status === "待审核" ? btn("确认并生成平台草稿", "approve", "check", true) : badge(j.status)}</div></section>` +
+        ? `<section class="card paper review-only"><h2>小审 · 审查结果</h2>${j.review_log?.length ? `<p class="meta">稿件版本 ${j.history.length}　·　模型审查 ${j.review_log.length} 次　·　自动返修 ${j.review_log.filter((r) => r.assignments).length} 次</p>` : ""}<div class="text">${esc(j.review)}</div>${evidenceView(j)}${j.audit?.sheet ? `<details class="source41"><summary>媒体抽帧 · ${j.audit.samples} 帧</summary><img class="cover" src="${esc(j.audit.sheet)}" alt="抽帧检查"></details>` : ""}<div class="actions">${ready ? btn("修改内容", "go:edit") : ""}${j.status === "待审核" ? btn("确认并生成平台草稿", "approve", "check", true) : badge(j.status)}</div></section>` +
             reviewHistory(j)
         : missing() + reviewHistory(j);
     case "edit":
@@ -933,18 +948,26 @@ function work(j) {
         .reverse()
         .join(
           "",
-        )}</select></div><input id="headline" aria-label="标题" value="${esc(j.topic)}" ${ready ? "" : "readonly"}><textarea id="draft" ${ready ? "" : "readonly"}>${esc(j.article)}</textarea>${ready ? '<label>校订口播稿（未改动时自动重写）<textarea id="voice" placeholder="留空由小播重新撰写，每行一个镜头">' + esc(j.script) + "</textarea></label>" + btn("保存并更新素材", "save", "check", true) : ""}${ready ? '<details class="source41"><summary>交给小改</summary><textarea id="feedback" placeholder="输入修改要求"></textarea>' + btn("提交修改", "edit", "send", true) + "</details>" : badge(j.status)}</section>`;
+        )}</select></div><input id="headline" aria-label="标题" value="${esc(j.topic)}" ${ready ? "" : "readonly"}><textarea id="draft" ${ready ? "" : "readonly"}>${esc(j.article)}</textarea>${ready ? '<label>校订口播稿<textarea id="voice" placeholder="留空由小播重新撰写，每行一个镜头">' + esc(j.script) + "</textarea></label>" + btn("保存并更新素材", "save", "check", true) : ""}${ready ? '<details class="source41"><summary>交给小改</summary><textarea id="feedback" placeholder="指出需要修改的段落和具体问题"></textarea>' + btn("提交修改", "edit", "send", true) + "</details>" : badge(j.status)}</section>`;
     case "platform":
-      return j.distribution
-        ? `<div class="platform">${Object.entries(j.clips)
-            .map(
-              ([p, v]) =>
-                `<section class="card paper"><div class="hd"><h2>${esc(p)}</h2>${download(v)}</div>${movie(v)}</section>`,
-            )
-            .join(
-              "",
-            )}</div><section class="card paper"><h2>平台文案</h2><div class="text">${esc(j.distribution)}</div>${j.status === "待发布" ? btn("登记已在外部发布", "publish", "check") : badge(j.status)}</section>`
-        : missing();
+      const wechat = j.article
+        ? `<section class="card paper"><div class="hd"><h2>公众号图文</h2><div class="actions"><a class="btn" download href="/api/wechat/${j.id}/md">下载 Markdown</a><a class="btn primary" download href="/api/wechat/${j.id}/zip">图文包 ZIP</a></div></div><details class="source41"><summary>${esc(j.topic || j.title)}</summary>${j.wechat_cover ? `<img class="cover" alt="公众号封面" src="${esc(j.wechat_cover)}">` : ""}<div class="text">${studio.inline(j)}</div></details></section>`
+        : "";
+      return (
+        wechat +
+        (j.distribution
+          ? `<div class="platform">${Object.entries(j.clips)
+              .map(
+                ([p, v]) =>
+                  `<section class="card paper"><div class="hd"><h2>${esc(p)}</h2>${download(v)}</div>${movie(v)}</section>`,
+              )
+              .join(
+                "",
+              )}</div><section class="card paper"><h2>平台文案</h2><div class="text">${esc(j.distribution)}</div>${j.status === "待发布" ? btn("登记已在外部发布", "publish", "check") : badge(j.status)}</section>`
+          : wechat && j.status !== "运行中"
+            ? ""
+            : missing())
+      );
   }
 }
 function render() {

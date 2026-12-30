@@ -283,6 +283,29 @@ def reference(index: int):
     return PlainTextResponse(path.read_text(encoding="utf8"))
 
 
+@app.get("/api/wechat/{key}/{fmt}")
+def wechat_file(key: str, fmt: str, request: Request):
+    from fastapi.responses import Response
+    from . import wechat
+
+    with lock:
+        j = job(key)
+    check(fmt in ("md", "zip") and j.get("article"), "当前没有可导出的稿件")
+    base = str(request.base_url).rstrip("/") if fmt == "md" else ""
+    try:
+        content = wechat.export(j, FILES, base)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(
+        content,
+        media_type="text/markdown" if base else "application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="wechat-{key}.{fmt}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @app.get("/api/state")
 def state():
     with lock:
@@ -450,13 +473,33 @@ def step(key, stage):
         out.update(
             revision42.coordinate(j) if stage == "coordinate" else revision42.rewrite(j)
         )
+        if out.get("topic") and out["topic"] != j["topic"]:
+            out["cover_changed"] = True
     elif stage == "reuse":
         out.update(
             scene_set(j, j["script"], j.get("voice_mode", "self"), j.get("audio", ""))
         )
     elif stage == "poster":
-        out["poster"] = asset(j, "poster", j["article"], brand)
-        out["illustrations"] = art.illustrate(j, FILES)
+        targets = set(j.get("repair_pictures", []))
+        if not targets or j.get("cover_changed"):
+            out["poster"] = asset(j, "poster", j["article"], brand)
+        if j.get("cover_changed") and "poster" not in j.get("revision_notes", {}):
+            out["illustrations"] = j["illustrations"]
+        else:
+            pics = art.illustrate(j, FILES)
+            if targets:
+                fixed = {
+                    r["paragraph"]: r
+                    for r in pics
+                    if r.get("paragraph") in targets and r.get("url")
+                }
+                if set(fixed) != targets:
+                    raise ValueError("指定配图未能替换，保留旧图供人工核对")
+                pics = [
+                    r for r in j["illustrations"] if r.get("paragraph") not in targets
+                ]
+                pics = sorted(pics + list(fixed.values()), key=lambda r: r["paragraph"])
+            out["illustrations"] = pics
     else:
         if j["mode"] != engine.mode():
             raise RuntimeError("模型模式发生变化，请恢复原配置或新建任务")
@@ -488,11 +531,17 @@ def step(key, stage):
             result = out[stage]
         elif stage == "review" and online:
             j["audit"].update(qa41.frames(j, FILES))
+            rows, warnings = qa41.evidence(j)
+            j["audit"]["evidence"] = rows
+            j["audit"]["warnings"].extend(warnings)
+            meter.trace("逐段核对来源", paragraphs=rows, warnings=warnings)
             if j.get("pipeline") == "4.2":
                 if local_check_only(j):
+                    j["audit"]["warnings"].extend(qa41.findings(j))
                     out.update(
                         review="当前版本仅复核文件与媒体指标，请对照初审意见人工确认。\n\n初审意见\n"
-                        + j["review_log"][-1]["review"],
+                        + j["review_log"][-1]["review"]
+                        + "".join("\n本版核对 · " + w for w in j["audit"]["warnings"]),
                         needs_revision=False,
                     )
                 else:
@@ -574,6 +623,8 @@ def step(key, stage):
         j = job(key)
         j.update(out)
         record_output(out)
+        if stage == "rewrite":
+            meter.trace("局部返修", edits=out["patches"])
         if stage == "script":
             j.pop("score_retry", None)
             j.pop("previous_direction", None)
@@ -679,24 +730,47 @@ def run_phase(state):
                 if "poster" in todo
                 else "script"
             )
-            dependencies = ["review", "distribution", "script"]
-            if dest in ("production", "rewrite"):
-                dependencies.append("poster")
+            invalidate(j, ["review", "distribution"])
             if dest == "rewrite" and "小文" in j["done"]:
                 j["done"].remove("小文")
-            j["previous_direction"] = [
-                {
-                    k: v
-                    for k, v in shot.items()
-                    if k not in {"chars", "start", "end", "coverage", "method"}
-                }
-                for shot in j.get("direction", [])
-            ]
-            invalidate(j, dependencies)
+            if "script" in todo:
+                j["previous_direction"] = [
+                    {
+                        k: v
+                        for k, v in shot.items()
+                        if k not in {"chars", "start", "end", "coverage", "method"}
+                    }
+                    for shot in j.get("direction", [])
+                ]
             event(
                 j, "小改", "返修分派 · " + "、".join(revision42.OWNERS[k] for k in todo)
             )
+        if phase == "rewrite":
+            todo = j["revision_notes"]
+            dest = (
+                "production"
+                if "poster" in todo or j.get("cover_changed")
+                else "script"
+                if "script" in todo
+                else "review"
+            )
+            event(j, "小文", f"定点修改 {len(j.get('patches', []))} 处")
+        if (
+            phase == "production"
+            and j.get("revision_notes")
+            and "script" not in j["revision_notes"]
+        ):
+            usable = {
+                broadcast._key(r) for r in j["illustrations"] if broadcast._usable(r)
+            }
+            if all(
+                not d.get("asset") or d["asset"] in usable
+                for d in j.get("direction", [])
+            ):
+                dest = "reuse"
         if phase == "review" and dest == "待审核":
+            j.pop("cover_changed", None)
+            j.pop("repair_pictures", None)
             j.pop("revision_notes", None)
 
         if j.get("tracking") and phase == "topic":
@@ -1325,8 +1399,19 @@ def command(action: str, p: dict):
                 j["done"].remove("小改")
             if action == "poster" and "小播" in j["done"]:
                 j["done"].remove("小播")
+            dest = "production" if action == "save" else action
+            if j.get("pipeline") == "4.2" and j["mode"] == "在线模型":
+                if action == "edit":
+                    j.update(revision_notes={"article": j["feedback"]}, issues=[])
+                    phases, dest = ["review", "distribution"], "rewrite"
+                elif action == "save" and not j.get("script_override"):
+                    old = job(j["id"])
+                    if old["topic"] == j["topic"] and len(
+                        old["article"].splitlines()
+                    ) == len(content.splitlines()):
+                        phases, dest = ["review", "distribution"], "review"
             invalidate(j, phases)
-            start(j, "production" if action == "save" else action)
+            start(j, dest)
         elif action == "approve":
             check(
                 status == "待审核"

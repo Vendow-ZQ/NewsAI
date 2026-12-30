@@ -553,6 +553,41 @@ def render(
                 browser = pw.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": width, "height": height})
             page.set_content(html.replace('voiceURL="__AUDIO__"', 'voiceURL=""'))
+            if direction and direction[0].get("motion") in ("chart", "vector"):
+                # Measure actual glyphs with the export browser and its fonts.
+                problems = page.evaluate("""async () => {
+                  await document.fonts.ready;
+                  const host=document.createElement('div'), errors=new Set();
+                  document.body.append(host);
+                  try {
+                    D.ends.forEach((end,i)=>{
+                      const start=D.ends[i-1]||0;
+                      for (const f of [.2,.5,.85]) {
+                        host.innerHTML=scene(start+(end-start)*f);
+                        const svg=host.querySelector('svg');
+                        const box=node=>{
+                          const b=node.getBBox(), m=node.getCTM();
+                          return {x:m.e+b.x*m.a,y:m.f+b.y*m.d,
+                                  r:m.e+(b.x+b.width)*m.a,b:m.f+(b.y+b.height)*m.d};
+                        };
+                        const sub=svg.querySelector('#subtitles');
+                        const top=sub?box(sub).y:H;
+                        for (const node of svg.querySelectorAll('text')) {
+                          const b=box(node);
+                          if (b.x < -1 || b.r>W+1 || b.y<0 || b.b>H)
+                            errors.add([i+1,'文字越界'].join(' '));
+                        }
+                        const img=svg.querySelector('[data-evidence]');
+                        if(img && box(img).b>top)
+                          errors.add([i+1,'图片与字幕重叠'].join(' '));
+                      }
+                    });
+                  } finally {host.remove()}
+                  return [...errors];
+                }""")
+                if problems:
+                    raise ValueError("视频视觉检测未通过，镜头 " + "、".join(problems))
+
             with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
                 assert proc.stdin
                 for i in range(0, frames, 12):

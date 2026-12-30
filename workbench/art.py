@@ -827,6 +827,14 @@ def _bound(j, lines, files, brand, style):
     result = []
     used = set()
     excluded = set(j.get("rejected_sources", []))
+    targets = set(j.get("repair_pictures", []))
+    if targets:
+        used.update(set(range(1, len(lines) + 1)) - targets)
+        excluded.update(
+            r.get("source")
+            for r in j.get("illustrations", [])
+            if r.get("paragraph") not in targets
+        )
     hashes = set()
 
     def valid(seq, size):

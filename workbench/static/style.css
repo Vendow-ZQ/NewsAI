@@ -787,10 +787,14 @@ dialog .card {
   color: inherit;
   text-decoration: none;
 }
-.feed-item .row img {
+.feed-item .row :is(img, svg:first-child) {
   width: 54px;
   height: 60px;
   object-fit: contain;
+}
+.feed-item .row > svg:first-child {
+  padding: 15px 12px;
+  color: #647387;
 }
 .feed-item .trend:hover strong {
   color: var(--blue);
@@ -831,9 +835,12 @@ dialog .card {
     flex-basis: 100%;
     gap: 8px;
   }
-  .feed-item .row img {
+  .feed-item .row :is(img, svg:first-child) {
     width: 36px;
     height: 44px;
+  }
+  .feed-item .row > svg:first-child {
+    padding: 7px 3px;
   }
   .lib-tools {
     margin-left: auto;
@@ -1383,13 +1390,10 @@ dialog:has(#tracking) {
   }
 }
 
-.workspace-tools {
-  display: contents;
-}
 #content-picker:empty {
   display: none;
 }
-.production {
+body {
   --left-rail: max(208px, var(--side) + 32px);
   --right-rail: clamp(192px, 12vw, 224px);
   --workspace: min(1200px, 100% - var(--left-rail) - var(--right-rail));
@@ -1399,71 +1403,71 @@ dialog:has(#tracking) {
   );
 }
 @media (min-width: 1151px) {
-  .production:not(.collapsed) {
+  body:not(.collapsed) {
     --side: clamp(216px, 18vw, 320px);
   }
-  .production aside {
+  body aside {
     padding-inline: 20px;
   }
-  .production .brand {
+  body .brand {
     padding-left: 32px;
   }
 }
 @media (min-width: 901px) {
-  .production.collapsed {
+  body.collapsed {
     --left-rail: 208px;
   }
-  .production main,
-  .production .workspace-tools {
+  body main,
+  body .workspace-tools {
     width: var(--workspace);
   }
-  .production main {
+  body main {
     margin-left: var(--origin);
     padding-inline: 0;
   }
-  .production .workspace-tools {
+  body .workspace-tools {
     position: absolute;
     left: var(--origin);
   }
-  .production header {
+  body header {
     padding-right: 24px;
   }
-  .production .right {
+  body .right {
     gap: 16px;
   }
 }
 @media (min-width: 901px) and (max-width: 1150px) {
-  .production main {
+  body main {
     width: auto;
     margin-left: var(--side);
     padding-inline: 24px;
   }
-  .production.collapsed main {
+  body.collapsed main {
     margin-left: 0;
   }
-  .production kbd {
+  body kbd {
     display: none;
   }
 }
-.production .workspace-tools {
+body .workspace-tools {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
   min-width: 0;
 }
-.production .search {
+body .search {
   margin: 0;
   width: min(50%, 584px);
   min-width: 0;
 }
-.production .search span {
+body .search span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.production .search svg,
-.production kbd {
+body .search svg,
+body kbd {
   flex: none;
 }
 #content-picker {
@@ -1481,15 +1485,15 @@ dialog:has(#tracking) {
   border-color: #b4c7e2;
 }
 @media (max-width: 900px) {
-  .production .workspace-tools {
+  body .workspace-tools {
     flex: 1;
     margin-inline: 16px;
     gap: 12px;
   }
-  .production .search {
+  body .search {
     flex: 1;
   }
-  .production kbd {
+  body kbd {
     display: none;
   }
   #content-picker {
@@ -1497,17 +1501,17 @@ dialog:has(#tracking) {
   }
 }
 @media (max-width: 700px) {
-  .production .workspace-tools {
+  body .workspace-tools {
     justify-content: flex-end;
     margin-inline: 4px;
   }
-  .production .search {
+  body .search {
     flex: none;
     width: 36px;
     padding: 6px;
     background: none;
   }
-  .production .search span {
+  body .search span {
     display: none;
   }
   #content-picker {
@@ -1521,10 +1525,10 @@ dialog:has(#tracking) {
   #content-picker .picker {
     height: 40px;
   }
-  .production:has(#content-picker select) main {
+  body:has(#content-picker select) main {
     padding-top: 132px;
   }
-  .production:has(#content-picker select) aside {
+  body:has(#content-picker select) aside {
     top: 124px;
   }
 }
@@ -1714,4 +1718,8 @@ dialog:has(#trace43) {
   padding: 1px 4px;
   border-radius: 4px;
   overflow-wrap: anywhere;
+}
+
+#app[data-page="platform"] .paper .hd {
+  flex-wrap: wrap;
 }

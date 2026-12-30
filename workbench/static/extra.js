@@ -151,7 +151,7 @@ LLM_MODEL=</pre>`;
       .join("")}</div>`;
   }
 
-  function chart(rows) {
+  function chart(rows, empty) {
     const withViews = rows
       .filter((row) => valid(row.views))
       .sort((a, b) => b.views - a.views);
@@ -164,21 +164,12 @@ LLM_MODEL=</pre>`;
        <div><i style="width:${(Number(row.views) * 100) / max}%"></i></div>
        <b>${number(Number(row.views))}</b></div>`,
         )
-        .join("") || '<div class="x-empty">暂无平台阅读或播放数据</div>'
+        .join("") || `<div class="x-empty">${empty}</div>`
     }</div>`;
   }
 
   function metricForm(job) {
-    if (!["已发布", "已复盘"].includes(job.status)) {
-      return `<section class="x-panel">
-        ${panelTitle("chart-column", "录入平台数据")}
-        <div class="x-empty">${icon("lock", 24)}
-          ${job.published ? "待当前任务结束后可继续录入" : "请先在「平台视频」确认已发布"}
-        </div></section>`;
-    }
-    return `<section class="x-panel">
-      ${panelTitle("chart-no-axes-column", "录入平台数据")}
-      <form class="x-form" data-x-action="metric" data-x-id="${txt(job.id)}">
+    return `<form class="x-form" data-x-action="metric" data-x-id="${txt(job.id)}">
         <div class="x-fields">
           <label>平台<select name="platform">${platforms.map((p) => `<option>${p}</option>`).join("")}</select></label>
           <label>采集日期<input type="date" name="date" required value="${today()}" max="${today()}"></label>
@@ -190,8 +181,7 @@ LLM_MODEL=</pre>`;
           )
           .join("")}
         <div class="x-actions"><button class="btn primary">${icon("plus")}保存数据</button></div>
-      </form>
-    </section>`;
+      </form>`;
   }
 
   function history(records) {
@@ -228,37 +218,44 @@ LLM_MODEL=</pre>`;
     const rows = snapshots(records);
     const busy = job.status === "运行中";
     const saved = job.analysis && S.memories.includes(job.analysis);
+    const canEnter = ["已发布", "已复盘"].includes(job.status);
+    const entry = canEnter
+      ? `<button class="btn" id="add-metric">${icon("plus")}录入平台数据</button>`
+      : "";
+    const empty = canEnter || job.published
+      ? "暂无平台阅读或播放数据"
+      : '<a href="#platform">前往平台分发确认发布后，即可录入数据 →</a>';
     return `<div class="x-stack">
-      <div class="x-layout">
-        <div class="x-stack">
-          <section class="x-panel">
-            ${panelTitle("chart-column", "各平台最近一次采集")}
-            ${summary(rows)}
-            ${chart(rows)}
-          </section>
-          <section class="x-panel">
-            ${panelTitle(
-              "sparkles",
-              "小数复盘",
-              `<form data-x-action="analyze" data-x-id="${txt(job.id)}"><button class="btn primary" ${rows.length && !busy ? "" : "disabled"}>${busy && job.agent === "小数" ? "复盘中…" : job.analysis ? "重新复盘" : "开始复盘"}</button></form>`,
-            )}
-            ${
-              job.analysis
-                ? `<div class="x-text">${txt(job.analysis)}</div>
-              <form class="x-actions" data-x-action="remember" data-x-id="${txt(job.id)}">
-                <button class="btn" ${saved ? "disabled" : ""}>${icon(saved ? "check" : "bookmark")}${saved ? "已存入长期记忆" : "存入长期记忆"}</button>
-              </form>`
-                : ""
-            }
-          </section>
-        </div>
-        ${metricForm(job)}
-      </div>
+      <section class="x-panel">
+        ${panelTitle("chart-column", "各平台最近一次采集", entry)}
+        ${summary(rows)}
+        ${chart(rows, empty)}
+      </section>
+      <section class="x-panel">
+        ${panelTitle(
+          "sparkles",
+          "小数复盘",
+          `<form data-x-action="analyze" data-x-id="${txt(job.id)}"><button class="btn primary" ${rows.length && !busy ? "" : "disabled"}>${busy && job.agent === "小数" ? "复盘中…" : job.analysis ? "重新复盘" : "开始复盘"}</button></form>`,
+        )}
+        ${
+          job.analysis
+            ? `<div class="x-text">${txt(job.analysis)}</div>
+          <form class="x-actions" data-x-action="remember" data-x-id="${txt(job.id)}">
+            <button class="btn" ${saved ? "disabled" : ""}>${icon(saved ? "check" : "bookmark")}${saved ? "已存入长期记忆" : "存入长期记忆"}</button>
+          </form>`
+            : ""
+        }
+      </section>
       ${history(records)}
     </div>`;
   }
 
   document.addEventListener("click", async (event) => {
+    if (event.target.closest("#add-metric")) {
+      const job = selected() || S.jobs[0];
+      if (job) modal("录入平台数据", metricForm(job));
+      return;
+    }
     const button = event.target.closest("[data-x-remove]");
     if (!button || button.disabled) return;
     const text = S.memories[Number(button.dataset.xRemove)];
