@@ -1,6 +1,6 @@
 # NewsAI 3.x 飞书版使用手册
 
-使用本地编辑部请前往 [NewsAI 4.x 快速开始](README.md#快速开始)。
+使用本地编辑部请前往 [NewsAI 4.x 快速开始](../README.md#快速开始)。
 
 > 本文档覆盖 NewsAI 从初始化到日常使用的完整操作指南。v3.1 版本。
 
@@ -29,7 +29,7 @@
 ### 1.2 安装依赖
 
 ```bash
-cd D:\Code\NewsAI
+cd D:\Code\NewsAI\legacy
 pip install -e .
 ```
 
@@ -434,8 +434,8 @@ $env:PYTHONIOENCODING = "utf-8"
 ### 模块导入错误
 
 ```bash
-# 确保在项目根目录，并设置 PYTHONPATH
-cd D:\Code\NewsAI
+# 确保在旧版项目目录 legacy，并设置 PYTHONPATH
+cd D:\Code\NewsAI\legacy
 $env:PYTHONPATH = "."
 ```
 

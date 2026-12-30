@@ -76,3 +76,6 @@ PYEOF
 client.env
 *.bak
 .ruff_cache/
+
+# Local assistant preferences
+.claude/settings.local.json

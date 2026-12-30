@@ -15,29 +15,8 @@ from .transport import system_proxy
 
 
 def sample_trends() -> list[dict]:
-    base = Path(__file__).resolve().parents[1] / "mock_data"
-    result = []
-    for file, source, score in [
-        ("hackernews_hot", "Hacker News", "分数"),
-        ("arxiv_papers", "arXiv", "引用量"),
-        ("github_trending", "GitHub", "今日新增"),
-        ("reddit_posts", "Reddit", "upvotes"),
-    ]:
-        records = json.loads((base / f"{file}.json").read_text(encoding="utf-8"))
-        for row in records[:5]:
-            result.append(
-                dict(
-                    title=row["标题"],
-                    source=source + " · 示例",
-                    url=row["原文链接"],
-                    summary=row.get("热点理由")
-                    or row.get("内容摘要")
-                    or row["原文摘要"],
-                    date=row["发布时间"][:10],
-                    score=int(row.get(score) or 0),
-                )
-            )
-    return result
+    path = Path(__file__).with_name("sample_trends.json")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def fetch_trends() -> list[dict]:

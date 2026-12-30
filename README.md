@@ -125,17 +125,30 @@ python launch.py
 
 需要本地语音对齐时运行 `python scripts/install_sync42.py`。未匹配的片段使用估算时间。详细设置见[运行手册](docs/workbench.md)。
 
+## 仓库结构
+
+| 路径 | 用途 |
+| --- | --- |
+| [launch.py](launch.py) | 启动本地工作台 |
+| [workbench/](workbench/) | 工作流、Agent、媒体处理和内置示例。[static/](workbench/static/) 存放前端 |
+| [docs/](docs/) | 运行手册、产品截图与编辑研究 |
+| [scripts/](scripts/) | 安装本地语音对齐模型 |
+| [tests/](tests/) | 工作台回归测试 |
+| [legacy/](legacy/) | 旧版飞书项目和历史资料，独立运行 |
+
+从旧版升级时，4.x 的 `client.env`、`data/v4/` 和启动命令保持不变。使用飞书版的用户请先进入 `legacy/`，再按[迁移说明](legacy/README.md)核对配置和数据路径。
+
 ## 数据与开发
 
 本地单用户运行，默认只监听 127.0.0.1。SQLite、稿件、执行轨迹和媒体保存在 `data/v4/`。请勿公开服务端口、提交 `client.env` 或上传运行目录。在线服务会收到相应的账号偏好、稿件或素材。公开可访问的配图仍需自行确认转载许可。
 
 - [编辑与写作手册](workbench/writer42.md) · [报道样本研究](docs/writing-samples.md)
 - [工作流与状态](workbench/server.py) · [审改策略](workbench/revision42.py) · [动画渲染](workbench/film42.py) · [公众号导出](workbench/wechat.py)
-- [旧版飞书使用手册](QUICKSTART.md) 适用于 3.x。4.x 使用 `launch.py`，无须飞书凭证。
+- [旧版飞书使用手册](legacy/QUICKSTART.md) 适用于 3.x。4.x 使用 `launch.py`，无须飞书凭证。
 
 运行本地工作台回归测试，测试使用临时数据库与模拟服务。旧版飞书联调脚本请勿作为离线回归批量运行。
 
 ```bash
 python -m pip install pytest
-python -m pytest -q tests/test_workbench.py tests/test_studio.py tests/test_editorial.py tests/test_*4[123].py
+python -m pytest -q
 ```

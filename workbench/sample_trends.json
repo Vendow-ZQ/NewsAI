@@ -1,0 +1,162 @@
+[
+  {
+    "title": "Codex for almost everything",
+    "source": "Hacker News · 示例",
+    "url": "https://news.ycombinator.com/item?id=47796469",
+    "summary": "Codex 成为开发者高频工作流，引发效率、隐私和安全争论",
+    "date": "2026-04-16",
+    "score": 842
+  },
+  {
+    "title": "Ask HN: Is Codex really on Par with Claude Code?",
+    "source": "Hacker News · 示例",
+    "url": "https://news.ycombinator.com/item?id=47750069",
+    "summary": "工程师社区正在真实迁移 coding agent，横向比较需求强",
+    "date": "2026-04-14",
+    "score": 391
+  },
+  {
+    "title": "Claude Code to be removed from Anthropic's Pro plan?",
+    "source": "Hacker News · 示例",
+    "url": "https://news.ycombinator.com/item?id=47854477",
+    "summary": "Claude Code 的订阅限制与成本问题直接影响开发者付费决策",
+    "date": "2026-04-21",
+    "score": 674
+  },
+  {
+    "title": "Codex pricing to align with API token usage, instead of per-request limits",
+    "source": "Hacker News · 示例",
+    "url": "https://news.ycombinator.com/item?id=47650726",
+    "summary": "agent 高频调用导致 token 成本成为产品核心矛盾",
+    "date": "2026-04-07",
+    "score": 211
+  },
+  {
+    "title": "Claude Code refuses requests or charges extra if your commits mention OpenClaw",
+    "source": "Hacker News · 示例",
+    "url": "https://news.ycombinator.com/item?id=47963204",
+    "summary": "涉及 AI 工具是否会受平台商业利益影响，极易引发 HN 争论",
+    "date": "2026-05-01",
+    "score": 1341
+  },
+  {
+    "title": "AgentFloor: How Far Up the Tool Use Ladder Can Small Open-Weight Models Go?",
+    "source": "arXiv · 示例",
+    "url": "https://arxiv.org/abs/2605.00334",
+    "summary": "小模型能否承担 agent 工具调用，是 2026 年降本和端侧部署的重要问题",
+    "date": "2026-05-01",
+    "score": 0
+  },
+  {
+    "title": "Odysseus: Scaling VLMs to 100+ Turn Decision-Making in Games via Reinforcement Learning",
+    "source": "arXiv · 示例",
+    "url": "https://arxiv.org/abs/2605.00347",
+    "summary": "长程决策、多模态 agent、RL 三个方向叠加，适合技术解读",
+    "date": "2026-05-01",
+    "score": 0
+  },
+  {
+    "title": "ResRL: Boosting LLM Reasoning via Negative Sample Projection Residual Reinforcement Learning",
+    "source": "arXiv · 示例",
+    "url": "https://arxiv.org/abs/2605.00380",
+    "summary": "ICML 2026 相关 reasoning RL 论文，贴近后训练和推理增强热点",
+    "date": "2026-05-01",
+    "score": 0
+  },
+  {
+    "title": "Rethinking LLM Ensembling from the Perspective of Mixture Models",
+    "source": "arXiv · 示例",
+    "url": "https://arxiv.org/abs/2605.00419",
+    "summary": "ICML 2026 Spotlight，适合做模型融合、路由、MoE 相关选题",
+    "date": "2026-05-01",
+    "score": 0
+  },
+  {
+    "title": "LLM-Oriented Information Retrieval: A Denoising-First Perspective",
+    "source": "arXiv · 示例",
+    "url": "https://arxiv.org/abs/2605.00505",
+    "summary": "RAG 从“召回更多”转向“给 LLM 去噪”，非常适合做产品和技术选题",
+    "date": "2026-05-01",
+    "score": 0
+  },
+  {
+    "title": "openai/codex",
+    "source": "GitHub · 示例",
+    "url": "https://github.com/openai/codex",
+    "summary": "Codex CLI is a lightweight coding agent from OpenAI that runs locally, helping developers read, edit, test, and refactor code from the terminal.",
+    "date": "2026-05-06",
+    "score": 1280
+  },
+  {
+    "title": "anthropics/claude-code",
+    "source": "GitHub · 示例",
+    "url": "https://github.com/anthropics/claude-code",
+    "summary": "Agentic coding tool that lives in the terminal, IDE, and GitHub workflow, helping developers understand codebases and automate routine coding tasks.",
+    "date": "2026-05-06",
+    "score": 1760
+  },
+  {
+    "title": "openai/openai-agents-python",
+    "source": "GitHub · 示例",
+    "url": "https://github.com/openai/openai-agents-python",
+    "summary": "Official OpenAI Agents SDK for building multi-agent workflows with tools, handoffs, guardrails, tracing, and model-provider flexibility.",
+    "date": "2026-05-06",
+    "score": 940
+  },
+  {
+    "title": "openai/openai-agents-js",
+    "source": "GitHub · 示例",
+    "url": "https://github.com/openai/openai-agents-js",
+    "summary": "JavaScript and TypeScript version of the OpenAI Agents SDK, designed for building agentic workflows in web and Node.js applications.",
+    "date": "2026-05-05",
+    "score": 610
+  },
+  {
+    "title": "google/adk-python",
+    "source": "GitHub · 示例",
+    "url": "https://github.com/google/adk-python",
+    "summary": "Google Agent Development Kit, a code-first Python toolkit for building, evaluating, and deploying sophisticated AI agents.",
+    "date": "2026-05-05",
+    "score": 730
+  },
+  {
+    "title": "Anthropic states Pro users can only access Opus models in limited ways",
+    "source": "Reddit · 示例",
+    "url": "https://www.reddit.com/r/singularity/comments/1sxho7l/anthropic_states_pro_users_can_only_access_opus/",
+    "summary": "用户开始从模型能力转向计算订阅性价比，容易引发迁移讨论",
+    "date": "2026-05-01",
+    "score": 1840
+  },
+  {
+    "title": "Hardening claude-code-action after the April 2026 prompt injection incident",
+    "source": "Reddit · 示例",
+    "url": "https://www.reddit.com/r/ClaudeAI/comments/1svvgac/hardening_claudecodeaction_after_the_april_2026/",
+    "summary": "AI coding agent 接入 CI/CD 后，安全问题从理论变成真实事故",
+    "date": "2026-04-28",
+    "score": 1260
+  },
+  {
+    "title": "Claude Code leak is overrated",
+    "source": "Reddit · 示例",
+    "url": "https://www.reddit.com/r/singularity/comments/1s9gm47/claude_code_leak_is_overrated/",
+    "summary": "泄露事件容易引发非技术用户误解，也适合做技术科普内容",
+    "date": "2026-04-08",
+    "score": 2150
+  },
+  {
+    "title": "Claude Code has become unusable. I already canceled my subscription",
+    "source": "Reddit · 示例",
+    "url": "https://www.reddit.com/r/ClaudeAI/comments/1siol9d/claude_code_has_become_unusable_i_already/",
+    "summary": "用户从“惊艳”转向“稳定性焦虑”，很适合做产品体验分析",
+    "date": "2026-04-13",
+    "score": 3020
+  },
+  {
+    "title": "AMD's senior director of AI thinks Claude has regressed",
+    "source": "Reddit · 示例",
+    "url": "https://www.reddit.com/r/singularity/comments/1sinatl/amds_senior_director_of_ai_thinks_claude_has/",
+    "summary": "来自工程实践的负面反馈，比发布会 benchmark 更容易被社区传播",
+    "date": "2026-04-13",
+    "score": 2790
+  }
+]
